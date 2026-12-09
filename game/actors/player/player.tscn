@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/actors/player/player.gd" id="1"]
+[ext_resource type="Script" path="res://game/build/weapons/weapon_controller.gd" id="2"]
+[ext_resource type="Resource" path="res://content/weapons/prototype_sword/basic_attack.tres" id="3"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_feet"]
 radius = 16.0
@@ -35,3 +37,8 @@ end_cap_mode = 2
 
 [node name="AttackOrigin" type="Marker2D" parent="AimPivot"]
 position = Vector2(42, 0)
+
+[node name="WeaponController" type="Node2D" parent="." node_paths=PackedStringArray("attack_origin")]
+script = ExtResource("2")
+attack_definition = ExtResource("3")
+attack_origin = NodePath("../AimPivot")

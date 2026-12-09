@@ -1,6 +1,6 @@
 # ProjectRouge 项目架构
 
-**技术架构版本为 V0.2。** 当前实现 M0 工程骨架及 M1-A 玩家移动与瞄准。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
+**技术架构版本为 V0.2。** 当前原型包含 M0 工程骨架、M1-A 玩家移动与瞄准及 M1-B 原型长刀。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
 
 ## 当前结构
 
@@ -9,14 +9,18 @@
 | `project.godot` | 当前主场景为 `game/app/main.tscn`，包含原型输入映射和原有 MCP 配置 |
 | `game/app/` | `Main` 持有 `ScreenHost` 并切换活动场景 |
 | `game/ui/menus/` | 原型主菜单 |
-| `game/world/rooms/` | Node2D 原型房间、物理边界、出生点、受限镜头和调试界面 |
-| `game/actors/player/` | 脚底锚定的玩家场景，负责移动与独立瞄准 |
+| `game/world/rooms/` | Node2D 原型房间、物理边界、出生点、受限镜头、木桩布点和调试界面 |
+| `game/actors/player/` | 脚底锚定的玩家场景，负责移动与独立瞄准，挂载武器控制器 |
+| `game/build/weapons/` | `WeaponController` 管理攻击输入、阶段和单次攻击实例 |
+| `game/combat/attacks/`、`game/combat/hitboxes/` | 攻击配置类型和近战重叠查询 |
+| `content/weapons/prototype_sword/` | 原型长刀普通攻击配置 |
+| `tests/combat/` | 可复用攻击测试木桩及相关验收夹具 |
 | `addons/godot_mcp_local/` | 本地 Godot MCP 插件 |
 | `scenes/tests/integration_test.tscn` | 联动测试画面与按钮 |
 | `scripts/tests/integration_test.gd` | 联动测试的输入计数与日志 |
 | `docs/` | 项目设计与开发文档 |
 
-现有联动场景和脚本保留原位，可独立用于工具链验证。`ScreenHost` 容纳一个活动场景，菜单使用 `Control`，原型房间使用 `Node2D`。房间实例拥有玩家、镜头和 `CanvasLayer` 的生命周期。持续单局场景与房间容器在 M2 引入。
+现有联动场景和脚本保留原位，可独立用于工具链验证。`ScreenHost` 容纳一个活动场景，菜单使用 `Control`，原型房间使用 `Node2D`。房间实例拥有玩家、镜头、攻击控制器、木桩和 `CanvasLayer` 的生命周期。持续单局场景与房间容器在 M2 引入。
 
 ## 目标目录与职责
 
@@ -50,7 +54,7 @@
 | `Encounter` | 一场战斗的存活实体、生成和清除条件 | 遭遇完成状态，以及流程结算需要的数据 |
 
 - `game/app/` 组装并注入依赖，`game/run/` 协调游戏流程。房间与遭遇报告局部状态，金币入账和奖励发放由单局流程分别交给 `economy` 和奖励逻辑。永久成长和解锁由 `meta` 持有，通过明确的结算结果与单局对接。
-- `actors` 请求 `combat` 执行攻击。`combat` 使用 `build` 计算属性并处理构筑效果请求。`build` 接收结算后的必要数据，保持对具体实体场景和战斗实现的独立，避免双向引用。
+- 原型玩家为武器控制器提供攻击来源与瞄准原点，控制器使用 `combat` 的配置和形状查询。房间监听本地命中信号并更新木桩。后续可从该信号接入伤害结算并注入构筑属性，保持控制器与具体受击场景之间的单向依赖。
 - `content/` 中的 Resource 实例引用配置类型与素材。由 `app` 或流程组装入口选择具体内容，系统代码按配置和稳定 ID 读取所需数据。
 - UI 通过局部信号观察状态，发送升级、购买或领取等意图。调用方校验余额、选项和当前流程，再执行状态变化。
 - 场景依赖通过显式引用或初始化传递，跨节点通知使用局部信号。游戏状态放在有明确生命周期的节点或对象中。新增 Autoload 需要确实跨场景且无法由入口持有，现有 MCP Autoload 继续为工具链服务。
