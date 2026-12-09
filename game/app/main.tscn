@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://dtkvm4g01xtqo"]
+
+[ext_resource type="Script" uid="uid://dwf7gej1grmav" path="res://game/app/main.gd" id="1"]
+
+[node name="Main" type="Node" unique_id=1509723342]
+script = ExtResource("1")
+
+[node name="ScreenHost" type="Control" parent="." unique_id=1175186309]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
