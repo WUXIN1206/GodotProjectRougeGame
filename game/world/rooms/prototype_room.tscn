@@ -1,57 +1,54 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_floor"]
-bg_color = Color(0.113, 0.176, 0.185, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.32, 0.52, 0.49, 1)
+[ext_resource type="Script" path="res://game/world/rooms/prototype_room.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/actors/player/player.tscn" id="2"]
 
-[node name="PrototypeRoom" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="PrototypeRoom" type="Node2D"]
+process_priority = 20
+script = ExtResource("1")
 
-[node name="Background" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="Walls" type="StaticBody2D" parent="."]
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
+position = Vector2(960, 540)
+
+[node name="Player" parent="." instance=ExtResource("2")]
+position = Vector2(960, 540)
+
+[node name="FollowCamera" type="Camera2D" parent="Player"]
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="DebugPanel" type="PanelContainer" parent="Interface"]
+custom_minimum_size = Vector2(258, 0)
+offset_left = 16.0
+offset_top = 16.0
 mouse_filter = 2
-color = Color(0.055, 0.068, 0.086, 1)
 
-[node name="Margins" type="MarginContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 40
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 32
-
-[node name="Layout" type="VBoxContainer" parent="Margins"]
+[node name="Padding" type="MarginContainer" parent="Interface/DebugPanel"]
 layout_mode = 2
-theme_override_constants/separation = 20
-
-[node name="Floor" type="Panel" parent="Margins/Layout"]
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-size_flags_vertical = 3
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_floor")
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
 
-[node name="BackToMenu" type="Button" parent="Margins/Layout"]
+[node name="DebugReadout" type="Label" parent="Interface/DebugPanel/Padding"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(224, 48)
 layout_mode = 2
-size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+
+[node name="BackToMenu" type="Button" parent="Interface"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -172.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 58.0
+grow_horizontal = 0
 text = "Back to Menu"

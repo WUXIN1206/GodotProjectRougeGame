@@ -5,7 +5,7 @@ const PROTOTYPE_ROOM: PackedScene = preload("res://game/world/rooms/prototype_ro
 
 @onready var _screen_host: Control = $ScreenHost
 
-var _current_screen: Control
+var _current_screen: Node
 
 
 func _ready() -> void:
@@ -23,14 +23,14 @@ func _show_main_menu() -> void:
 
 
 func _show_prototype_room() -> void:
-	var room := PROTOTYPE_ROOM.instantiate() as Control
+	var room := PROTOTYPE_ROOM.instantiate() as Node2D
 	var back_button := room.get_node("%BackToMenu") as Button
 	back_button.pressed.connect(_show_main_menu, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	_replace_screen(room)
 	back_button.grab_focus()
 
 
-func _replace_screen(screen: Control) -> void:
+func _replace_screen(screen: Node) -> void:
 	if _current_screen != null:
 		_screen_host.remove_child(_current_screen)
 		_current_screen.queue_free()

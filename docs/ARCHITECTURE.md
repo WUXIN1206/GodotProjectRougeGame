@@ -1,6 +1,6 @@
 # ProjectRouge 项目架构
 
-**技术架构版本为 V0.2。** 当前实现为 M0 工程骨架，其余目录、模块和依赖为建议方案。战斗规则及体验决策以 [GDD](GDD.md) 为准，数据约定及验证方式见 [TDD](TDD.md)。
+**技术架构版本为 V0.2。** 当前实现 M0 工程骨架及 M1-A 玩家移动与瞄准。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
 
 ## 当前结构
 
@@ -9,13 +9,14 @@
 | `project.godot` | 当前主场景为 `game/app/main.tscn`，包含原型输入映射和原有 MCP 配置 |
 | `game/app/` | `Main` 持有 `ScreenHost` 并切换活动场景 |
 | `game/ui/menus/` | 原型主菜单 |
-| `game/world/rooms/` | 独立原型房间 |
+| `game/world/rooms/` | Node2D 原型房间、物理边界、出生点、受限镜头和调试界面 |
+| `game/actors/player/` | 脚底锚定的玩家场景，负责移动与独立瞄准 |
 | `addons/godot_mcp_local/` | 本地 Godot MCP 插件 |
 | `scenes/tests/integration_test.tscn` | 联动测试画面与按钮 |
 | `scripts/tests/integration_test.gd` | 联动测试的输入计数与日志 |
 | `docs/` | 项目设计与开发文档 |
 
-现有联动场景和脚本保留原位，可独立用于工具链验证。M0 的 `ScreenHost` 容纳一个活动页面。进入单局后的持续场景及其房间容器将在房间流程阶段引入。
+现有联动场景和脚本保留原位，可独立用于工具链验证。`ScreenHost` 容纳一个活动场景，菜单使用 `Control`，原型房间使用 `Node2D`。房间实例拥有玩家、镜头和 `CanvasLayer` 的生命周期。持续单局场景与房间容器在 M2 引入。
 
 ## 目标目录与职责
 
