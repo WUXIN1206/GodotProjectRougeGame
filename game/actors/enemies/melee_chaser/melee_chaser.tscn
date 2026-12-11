@@ -1,0 +1,96 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://game/actors/enemies/enemy_controller.gd" id="1"]
+[ext_resource type="Resource" path="res://content/enemies/prototype_melee_chaser/enemy_definition.tres" id="2"]
+[ext_resource type="Script" path="res://game/actors/components/health_component.gd" id="3"]
+[ext_resource type="Script" path="res://game/actors/components/hurtbox_component.gd" id="4"]
+[ext_resource type="Script" path="res://game/actors/enemies/enemy_attack_controller.gd" id="5"]
+[ext_resource type="Script" path="res://game/actors/components/contact_damage_component.gd" id="6"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 16.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_contact"]
+radius = 18.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_background"]
+bg_color = Color(0.078, 0.099, 0.12, 0.95)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_fill"]
+bg_color = Color(0.95, 0.44, 0.31, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[node name="MeleeChaser" type="CharacterBody2D" groups=["enemies"]]
+collision_layer = 8
+collision_mask = 9
+motion_mode = 1
+script = ExtResource("1")
+definition = ExtResource("2")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+monitoring = false
+script = ExtResource("4")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_body")
+
+[node name="AttackController" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="ContactDamage" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 4
+monitoring = false
+monitorable = false
+script = ExtResource("6")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ContactDamage"]
+shape = SubResource("CircleShape2D_contact")
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="Shadow" type="Polygon2D" parent="Visuals"]
+color = Color(0.02, 0.034, 0.05, 0.72)
+polygon = PackedVector2Array(-17, 0, -12, -5, 0, -7, 12, -5, 17, 0, 12, 5, 0, 7, -12, 5)
+
+[node name="BodyVisual" type="Polygon2D" parent="Visuals"]
+color = Color(0.84, 0.35, 0.28, 1)
+polygon = PackedVector2Array(-13, -3, -15, -19, -10, -29, -6, -21, 6, -21, 10, -29, 15, -19, 13, -3, 0, 1)
+
+[node name="DebugDisplay" type="Node2D" parent="."]
+z_index = 1
+
+[node name="HealthBar" type="ProgressBar" parent="DebugDisplay"]
+offset_left = -19.0
+offset_top = -39.0
+offset_right = 19.0
+offset_bottom = -34.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_health_background")
+theme_override_styles/fill = SubResource("StyleBoxFlat_health_fill")
+max_value = 1.0
+step = 0.0
+value = 1.0
+show_percentage = false
+
+[node name="HitFlash" type="Timer" parent="."]
+one_shot = true
+
+[node name="DeathTimer" type="Timer" parent="."]
+process_callback = 0
+one_shot = true

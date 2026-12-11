@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="AttackDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/combat/attacks/attack_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+attack_range = 88.0
+attack_angle = 90.0
+windup_duration = 0.45
+active_duration = 0.10
+recovery_duration = 0.45
+cooldown_duration = 0.50
+movement_multiplier = 0.0
+input_buffer_capacity = 0
+input_mode = 0
+aim_lock_policy = 1
+base_damage = 15.0
+damage_type = 0
+hit_flash_duration = 0.10

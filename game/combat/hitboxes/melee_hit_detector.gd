@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Hurtbox = preload("res://game/actors/components/hurtbox_component.gd")
-const HURTBOX_LAYER_MASK: int = 1 << 1
 const HURTBOX_GROUP: StringName = &"attack_hurtbox"
 const QUERY_BATCH_SIZE: int = 32
 const MAX_ARC_STEP_DEGREES: float = 5.0
@@ -19,11 +18,12 @@ static func build_sector(attack_range: float, attack_angle: float) -> PackedVect
 
 static func query_targets(
 	space: PhysicsDirectSpaceState2D, shape: ConvexPolygonShape2D, transform: Transform2D,
+	kind: Hurtbox.Kind = Hurtbox.Kind.TARGET,
 ) -> Array[Node2D]:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = shape
 	query.transform = transform
-	query.collision_mask = HURTBOX_LAYER_MASK
+	query.collision_mask = Hurtbox.PLAYER_LAYER_MASK if kind == Hurtbox.Kind.PLAYER else Hurtbox.TARGET_LAYER_MASK
 	query.collide_with_bodies = false
 	query.collide_with_areas = true
 
@@ -39,9 +39,13 @@ static func query_targets(
 				seen_colliders[collider_rid] = true
 				excluded.append(collider_rid)
 			var area := overlap["collider"] as Area2D
-			if area == null or not area.is_in_group(HURTBOX_GROUP):
+			if area == null:
 				continue
-			if area is Hurtbox and (area.kind != Hurtbox.Kind.TARGET or not area.can_receive_hit()):
+			if kind == Hurtbox.Kind.TARGET and not area.is_in_group(HURTBOX_GROUP):
+				continue
+			if kind == Hurtbox.Kind.PLAYER and not (area is Hurtbox):
+				continue
+			if area is Hurtbox and (area.kind != kind or not area.can_receive_hit()):
 				continue
 			var target := area.get_parent() as Node2D
 			if target == null or target.is_queued_for_deletion():

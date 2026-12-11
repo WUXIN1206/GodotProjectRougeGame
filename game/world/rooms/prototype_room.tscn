@@ -70,6 +70,8 @@ display_name = "Dummy A"
 position = Vector2(890, 552)
 display_name = "Dummy B"
 
+[node name="Enemies" type="Node2D" parent="."]
+
 [node name="Interface" type="CanvasLayer" parent="."]
 
 [node name="DebugPanel" type="PanelContainer" parent="Interface"]
@@ -115,6 +117,51 @@ offset_right = -184.0
 offset_bottom = 58.0
 grow_horizontal = 0
 text = "Reset Targets"
+
+[node name="EnemyControls" type="VBoxContainer" parent="Interface"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -236.0
+offset_top = 74.0
+offset_right = -16.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="SpawnSingleEnemy" type="Button" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Spawn Single Enemy"
+
+[node name="SpawnEnemyGroup" type="Button" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Spawn Enemy Group"
+
+[node name="SpawnContactEnemy" type="Button" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Spawn Contact Enemy"
+
+[node name="ClearEnemies" type="Button" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Clear Enemies"
+
+[node name="ShowEnemyRanges" type="CheckButton" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Show Enemy Ranges"
+
+[node name="EnemyDebug" type="Label" parent="Interface/EnemyControls"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.1, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 14
+text = "Enemies 0  ·  Defeated 0"
 
 [node name="HealthDisplay" type="VBoxContainer" parent="Interface"]
 anchors_preset = 2

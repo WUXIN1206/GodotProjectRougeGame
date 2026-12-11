@@ -6,19 +6,20 @@ ProjectRouge 是一款面向 Windows PC 的单机 2D 俯视角动作 Roguelike�
 
 ## 当前工程
 
-当前里程碑为 **M1 基础动作战斗**，技术方案版本为 **V0.2**。项目入口指向 [main.tscn](game/app/main.tscn)。M0 场景切换、M1-A 玩家移动与瞄准及 M1-B 长刀斩击已验收并提交。M1-C 接入生命值、伤害、死亡与重开，人工验收与 Git 提交待确认。
+当前里程碑为 **M1 基础动作战斗**，技术方案版本为 **V0.2**。项目入口指向 [main.tscn](game/app/main.tscn)。M0 至 M1-C 已完成验收。M1-D 增加近战追击型敌人和独立调试入口，人工验收及 Git 提交待确认。
 
 1. 用 Godot 4.7.2 打开 [project.godot](project.godot)，运行项目进入主菜单。
 2. 点选 `Start Prototype` 进入房间。用 WASD 移动，鼠标瞄准，左键单击或长按对木桩斩击。观察可击败目标血条与调试面板，等攻击就绪后用 `Reset Targets` 重置可击败目标。
-3. 进入地面圆形测试区体验周期伤害。玩家死亡后可用 `Restart Prototype` 新建房间，或点选 `Back to Menu`。主菜单的 `Exit Game` 用于退出。
-4. 修改工程或使用 Godot MCP 前，阅读 [AGENTS.md](AGENTS.md)。[现有联动测试场景](scenes/tests/integration_test.tscn)及其[脚本](scripts/tests/integration_test.gd)保留，可独立运行以验证工具链。
+3. 原型房间初始没有敌人。用 `Spawn Single Enemy` 生成一名普通敌人，`Spawn Enemy Group` 生成三名普通敌人，`Spawn Contact Enemy` 生成一名接触伤害变体。每次生成替换当前测试敌人，`Clear Enemies` 清除测试敌人。用 `Show Enemy Ranges` 切换感知与触发范围，前摇出现时走出扇形，观察敌人命中与玩家生命值。
+4. 进入地面圆形测试区体验原有周期伤害。玩家死亡后可用 `Restart Prototype` 新建房间，或点选 `Back to Menu`。主菜单的 `Exit Game` 用于退出。
+5. 修改工程或使用 Godot MCP 前，阅读 [AGENTS.md](AGENTS.md)。[现有联动测试场景](scenes/tests/integration_test.tscn)及其[脚本](scripts/tests/integration_test.gd)保留，可独立运行以验证工具链。
 
 ## 项目文档
 
 | 文档 | 内容 |
 |---|---|
 | [GDD](docs/GDD.md) | 已确认的玩法方向、验证提案和待决定问题 |
-| [GDD-01](docs/design/GDD-01_COMBAT.md) | 玩家控制、原型长刀、伤害与生命值规则和测试参数 |
+| [GDD-01](docs/design/GDD-01_COMBAT.md) | 玩家控制、原型长刀、伤害结算和敌人规则与测试参数 |
 | [TDD](docs/TDD.md) | V0.2 技术方案、数据与战斗处理、验证方法 |
 | [架构](docs/ARCHITECTURE.md) | V0.2 目录职责、场景组合和生命周期 |
 | [路线图](docs/ROADMAP.md) | M0–M7 的交付范围和验收条件 |

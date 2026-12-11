@@ -4,6 +4,7 @@ const DamageContext = preload("res://game/combat/damage/damage_context.gd")
 const DamageResult = preload("res://game/combat/damage/damage_result.gd")
 const HealthComponent = preload("res://game/actors/components/health_component.gd")
 const HurtboxComponent = preload("res://game/actors/components/hurtbox_component.gd")
+const ENEMY_GROUP: StringName = &"enemies"
 
 signal damage_dealt(result: DamageResult)
 signal kill_confirmed(result: DamageResult)
@@ -34,10 +35,16 @@ func resolve(context: DamageContext) -> DamageResult:
 		return _reject(result, &"invalid_direction")
 	if context.attack_id <= 0:
 		return _reject(result, &"invalid_attack_id")
-	if context.damage_type not in [DamageContext.DamageType.MELEE, DamageContext.DamageType.AREA_TICK]:
+	if context.damage_type not in [DamageContext.DamageType.MELEE, DamageContext.DamageType.AREA_TICK, DamageContext.DamageType.CONTACT]:
 		return _reject(result, &"unsupported_damage_type")
+	var source_is_enemy := context.source.is_in_group(ENEMY_GROUP)
+	if context.damage_type == DamageContext.DamageType.CONTACT and not source_is_enemy:
+		return _reject(result, &"invalid_source")
 
-	var hurtbox := _find_hurtbox(context.target, context.damage_type)
+	var target_kind: HurtboxComponent.Kind = HurtboxComponent.Kind.PLAYER
+	if context.damage_type == DamageContext.DamageType.MELEE and not source_is_enemy:
+		target_kind = HurtboxComponent.Kind.TARGET
+	var hurtbox := _find_hurtbox(context.target, target_kind)
 	var health := hurtbox.get_health() if hurtbox != null else null
 	if health == null:
 		return _reject(result, &"target_ineligible")
@@ -48,15 +55,17 @@ func resolve(context: DamageContext) -> DamageResult:
 	if not hurtbox.can_receive_hit():
 		return _reject(result, &"target_ineligible")
 	var target_id := context.target.get_instance_id()
-	var last_attack_by_target: Dictionary = _last_attack_by_source.get(context.source_id, {})
+	var last_attack_by_type: Dictionary = _last_attack_by_source.get(context.source_id, {})
+	var last_attack_by_target: Dictionary = last_attack_by_type.get(context.damage_type, {})
 	if context.attack_id <= int(last_attack_by_target.get(target_id, 0)):
 		return _reject(result, &"duplicate_request")
 	if health.is_processing_change():
 		return _reject(result, &"target_busy")
 
-	# Commit before any listener can resubmit the request. One watermark per live pair also rejects stale IDs.
+	# Commit before listeners run. Each source/type/target channel has its own watermark.
 	last_attack_by_target[target_id] = context.attack_id
-	_last_attack_by_source[context.source_id] = last_attack_by_target
+	last_attack_by_type[context.damage_type] = last_attack_by_target
+	_last_attack_by_source[context.source_id] = last_attack_by_type
 	_watch_entity(context.source)
 	_watch_entity(context.target)
 	result.accepted = true
@@ -69,8 +78,7 @@ func resolve(context: DamageContext) -> DamageResult:
 	return result
 
 
-func _find_hurtbox(target: Node2D, damage_type: DamageContext.DamageType) -> HurtboxComponent:
-	var kind := HurtboxComponent.Kind.TARGET if damage_type == DamageContext.DamageType.MELEE else HurtboxComponent.Kind.PLAYER
+func _find_hurtbox(target: Node2D, kind: HurtboxComponent.Kind) -> HurtboxComponent:
 	for child in target.get_children():
 		if child is HurtboxComponent and child.kind == kind and _is_live_node(child):
 			return child
@@ -98,5 +106,9 @@ func _watch_entity(entity: Node2D) -> void:
 func _forget_entity(entity_id: int) -> void:
 	_observed_entities.erase(entity_id)
 	_last_attack_by_source.erase(entity_id)
-	for last_attack_by_target: Dictionary in _last_attack_by_source.values():
-		last_attack_by_target.erase(entity_id)
+	for last_attack_by_type: Dictionary in _last_attack_by_source.values():
+		for type: DamageContext.DamageType in last_attack_by_type.keys():
+			var last_attack_by_target: Dictionary = last_attack_by_type[type]
+			last_attack_by_target.erase(entity_id)
+			if last_attack_by_target.is_empty():
+				last_attack_by_type.erase(type)

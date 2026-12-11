@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/actors/enemies/enemy_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/enemies/prototype_melee_chaser/basic_attack.tres" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"melee_chaser"
+display_name = "Melee Chaser"
+max_health = 60.0
+move_speed = 180.0
+body_radius = 16.0
+detection_range = 360.0
+attack_trigger_range = 68.0
+attack_definition = ExtResource("2")
+contact_damage_enabled = false
+contact_damage = 8.0
+contact_damage_interval = 0.75
+contact_radius = 18.0
+contact_hit_flash_duration = 0.10
+separation_enabled = true
+separation_radius = 48.0
+separation_strength = 0.5
+death_visual_duration = 0.30

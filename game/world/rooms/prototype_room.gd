@@ -11,6 +11,11 @@ const DamageZone = preload("res://tests/combat/damage_zone.gd")
 const DamageContext = preload("res://game/combat/damage/damage_context.gd")
 const DamageResult = preload("res://game/combat/damage/damage_result.gd")
 const DamageResolver = preload("res://game/combat/damage/damage_resolver.gd")
+const Enemy = preload("res://game/actors/enemies/enemy_controller.gd")
+const EnemyDefinition = preload("res://game/actors/enemies/enemy_definition.gd")
+const MELEE_CHASER = preload("res://game/actors/enemies/melee_chaser/melee_chaser.tscn")
+const STANDARD_ENEMY = preload("res://content/enemies/prototype_melee_chaser/enemy_definition.tres")
+const CONTACT_ENEMY = preload("res://content/enemies/prototype_melee_chaser/contact_variant.tres")
 const WALL_THICKNESS: float = 24.0
 const GRID_SPACING: int = 96
 const ATTACK_TRACE_LIMIT: int = 64
@@ -24,6 +29,8 @@ var defeated_targets: int = 0
 var player_deaths: int = 0
 var last_damage_received: float = 0.0
 var last_damage_source: String = "—"
+var enemy_kills: int = 0
+var enemy_trace: Array[Dictionary] = []
 
 @onready var _player: PlayerController = $Player
 @onready var _weapon: WeaponController = $Player/WeaponController
@@ -37,6 +44,9 @@ var last_damage_source: String = "—"
 @onready var _restart_button: Button = _death_panel.get_node("%RestartPrototype") as Button
 @onready var _health_label: Label = %PlayerHealthLabel
 @onready var _health_bar: ProgressBar = %PlayerHealthBar
+@onready var _enemies: Node2D = $Enemies
+@onready var _enemy_debug: Label = %EnemyDebug
+@onready var _show_enemy_ranges: CheckButton = %ShowEnemyRanges
 
 
 func _ready() -> void:
@@ -53,6 +63,11 @@ func _ready() -> void:
 	(%BackToMenu as Button).pressed.connect(menu_requested.emit)
 	_restart_button.pressed.connect(restart_requested.emit)
 	(_death_panel.get_node("%DeathBackToMenu") as Button).pressed.connect(menu_requested.emit)
+	(%SpawnSingleEnemy as Button).pressed.connect(_spawn_single_enemy)
+	(%SpawnEnemyGroup as Button).pressed.connect(_spawn_enemy_group)
+	(%SpawnContactEnemy as Button).pressed.connect(_spawn_contact_enemy)
+	(%ClearEnemies as Button).pressed.connect(_clear_enemies)
+	_show_enemy_ranges.toggled.connect(_toggle_enemy_ranges)
 	for bounds in _wall_rectangles():
 		var wall_shape := RectangleShape2D.new()
 		wall_shape.size = bounds.size
@@ -89,6 +104,7 @@ func _process(_delta: float) -> void:
 		last_damage_received, last_damage_source, damage_dealt, defeated_targets,
 	]
 	_reset_button.disabled = _weapon.state != WeaponController.State.READY or _player.health.is_dead
+	_update_enemy_debug()
 
 
 func _on_attack_phase_changed(id: int, _phase: int) -> void:
@@ -140,6 +156,8 @@ func _on_damage_dealt(result: DamageResult) -> void:
 func _on_kill_confirmed(result: DamageResult) -> void:
 	if result.context.source == _player:
 		defeated_targets += 1
+		if result.context.target is Enemy:
+			enemy_kills += 1
 
 
 func _update_health_hud(current: float, maximum: float) -> void:
@@ -151,6 +169,8 @@ func _on_player_died(_result: DamageResult) -> void:
 	player_deaths += 1
 	for zone: DamageZone in $DamageZones.get_children():
 		zone.stop_damage()
+	for enemy: Enemy in _enemies.get_children():
+		enemy.stop_combat()
 	_death_panel.show()
 	_restart_button.grab_focus()
 
@@ -160,6 +180,97 @@ func _reset_targets() -> void:
 		return
 	for target: DamageableDummy in $DamageableTargets.get_children():
 		target.reset_target()
+
+
+func _spawn_single_enemy() -> void:
+	_replace_enemies([Vector2(525, 540)], STANDARD_ENEMY)
+
+
+func _spawn_enemy_group() -> void:
+	_replace_enemies([Vector2(618, 430), Vector2(638, 540), Vector2(618, 650)], STANDARD_ENEMY)
+
+
+func _spawn_contact_enemy() -> void:
+	_replace_enemies([Vector2(646, 540)], CONTACT_ENEMY)
+
+
+func _replace_enemies(anchors: Array[Vector2], definition: EnemyDefinition) -> void:
+	if _player.health.is_dead:
+		return
+	_clear_enemies()
+	var player_shape := _player.get_node(^"CollisionShape2D").get("shape") as CircleShape2D
+	var player_clearance := player_shape.radius + definition.body_radius + 8.0
+	for index in anchors.size():
+		var point := _find_enemy_spawn(anchors[index], player_clearance, definition.body_radius)
+		if not point.is_finite():
+			push_warning("No clear test spawn is available for enemy %d." % (index + 1))
+			continue
+		var enemy := MELEE_CHASER.instantiate() as Enemy
+		enemy.name = "MeleeChaser%d" % (index + 1)
+		enemy.definition = definition
+		enemy.position = point
+		enemy.show_debug_ranges = _show_enemy_ranges.button_pressed
+		_enemies.add_child(enemy)
+		enemy.configure(_player, _resolver)
+		enemy.state_changed.connect(_record_enemy_state.bind(enemy))
+		_record_enemy_state(enemy.state, enemy)
+
+
+func _find_enemy_spawn(anchor: Vector2, player_clearance: float, radius: float) -> Vector2:
+	for offset: Vector2 in [Vector2.ZERO, Vector2(0, -96), Vector2(0, 96), Vector2(-96, 0), Vector2(-96, -96), Vector2(-96, 96)]:
+		var point := anchor + offset
+		if point.distance_to(_player.position) < player_clearance:
+			continue
+		var blocked := false
+		for enemy: Enemy in _enemies.get_children():
+			if point.distance_to(enemy.position) < radius + enemy.definition.body_radius + 8.0:
+				blocked = true
+				break
+		if not blocked:
+			return point
+	return Vector2.INF
+
+
+func _clear_enemies() -> void:
+	for enemy: Enemy in _enemies.get_children():
+		enemy.stop_combat()
+		_enemies.remove_child(enemy)
+		enemy.queue_free()
+
+
+func _toggle_enemy_ranges(enabled: bool) -> void:
+	for enemy: Enemy in _enemies.get_children():
+		enemy.show_debug_ranges = enabled
+
+
+func _record_enemy_state(state: int, enemy: Enemy) -> void:
+	if enemy_trace.size() >= ATTACK_TRACE_LIMIT:
+		enemy_trace.pop_front()
+	enemy_trace.append({
+		"name": str(enemy.name), "source_id": enemy.get_instance_id(), "state": state,
+		"attack_id": enemy.attack_id, "direction": enemy.attack_direction,
+		"distance": enemy.target_distance, "physics_frame": Engine.get_physics_frames(),
+	})
+
+
+func _update_enemy_debug() -> void:
+	var alive := 0
+	var first: Enemy
+	for enemy: Enemy in _enemies.get_children():
+		if not enemy.health.is_dead:
+			alive += 1
+			if first == null:
+				first = enemy
+	var summary := "Enemies %d  ·  Defeated %d" % [alive, enemy_kills]
+	if first != null:
+		var stats := first.definition
+		summary += ("\n%s  %d / %d HP\nAggro %s  ·  Distance %.1f\nSense %.0f  ·  Trigger %.0f\nRange %.0f  ·  Aim %.0f°\nPhase %.2f  ·  Cooldown %.2f\nContact %s" % [
+			first.get_state_name(), ceili(first.health.current_health), ceili(first.health.max_health),
+			"on" if first.aggro else "off", first.target_distance, stats.detection_range,
+			stats.attack_trigger_range, stats.attack_definition.attack_range, rad_to_deg(first.attack_direction.angle()),
+			first.phase_remaining, first.cooldown_remaining, "on" if stats.contact_damage_enabled else "off",
+		])
+	_enemy_debug.text = summary
 
 
 func _append_attack_trace(entry: Dictionary) -> void:

@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum DamageType { MELEE, AREA_TICK }
+enum DamageType { MELEE, AREA_TICK, CONTACT }
 
 var source: Node2D
 var source_id: int = 0
