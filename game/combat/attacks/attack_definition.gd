@@ -4,6 +4,7 @@ extends Resource
 enum InputMode { CLICK, CLICK_AND_HOLD }
 enum AimLockPolicy { ON_ACTIVE, ON_WINDUP }
 
+const Context = preload("res://game/combat/damage/damage_context.gd")
 const MIN_ACTIVE_DURATION: float = 0.001
 
 @export_range(1.0, 1024.0, 1.0, "or_greater") var attack_range: float = 96.0
@@ -16,6 +17,9 @@ const MIN_ACTIVE_DURATION: float = 0.001
 @export_range(0, 1) var input_buffer_capacity: int = 1
 @export var input_mode: InputMode = InputMode.CLICK_AND_HOLD
 @export var aim_lock_policy: AimLockPolicy = AimLockPolicy.ON_ACTIVE
+@export_range(0.0, 100.0, 0.1, "or_greater") var base_damage: float = 20.0
+@export var damage_type: Context.DamageType = Context.DamageType.MELEE
+@export_range(0.0, 1.0, 0.01, "or_greater") var hit_flash_duration: float = 0.10
 
 
 func is_valid() -> bool:
@@ -30,4 +34,7 @@ func is_valid() -> bool:
 		and input_buffer_capacity >= 0 and input_buffer_capacity <= 1
 		and input_mode in [InputMode.CLICK, InputMode.CLICK_AND_HOLD]
 		and aim_lock_policy in [AimLockPolicy.ON_ACTIVE, AimLockPolicy.ON_WINDUP]
+		and is_finite(base_damage) and base_damage >= 0.0
+		and damage_type == Context.DamageType.MELEE
+		and is_finite(hit_flash_duration) and hit_flash_duration >= 0.0
 	)

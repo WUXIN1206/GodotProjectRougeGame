@@ -1,8 +1,18 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://game/world/rooms/prototype_room.gd" id="1"]
 [ext_resource type="PackedScene" path="res://game/actors/player/player.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://tests/combat/target_dummy.tscn" id="3"]
+[ext_resource type="Script" path="res://game/combat/damage/damage_resolver.gd" id="4"]
+[ext_resource type="PackedScene" path="res://tests/combat/damageable_dummy.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://tests/combat/damage_zone.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://game/ui/hud/prototype_death_panel.tscn" id="7"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_bg"]
+bg_color = Color(0.071, 0.10, 0.13, 0.95)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_fill"]
+bg_color = Color(0.28, 0.72, 0.54, 1)
 
 [node name="PrototypeRoom" type="Node2D"]
 process_priority = 20
@@ -12,6 +22,18 @@ script = ExtResource("1")
 
 [node name="PlayerSpawn" type="Marker2D" parent="."]
 position = Vector2(960, 540)
+
+[node name="DamageResolver" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="DamageZones" type="Node2D" parent="."]
+
+[node name="ZoneA" parent="DamageZones" instance=ExtResource("6")]
+position = Vector2(1330, 540)
+
+[node name="ZoneB" parent="DamageZones" instance=ExtResource("6")]
+position = Vector2(1430, 540)
+zone_color = Color(0.76, 0.52, 0.75, 1)
 
 [node name="Player" parent="." instance=ExtResource("2")]
 position = Vector2(960, 540)
@@ -37,6 +59,16 @@ display_name = "Side"
 [node name="TargetFar" parent="Targets" instance=ExtResource("3")]
 position = Vector2(1110, 529)
 display_name = "Far"
+
+[node name="DamageableTargets" type="Node2D" parent="."]
+
+[node name="DummyA" parent="DamageableTargets" instance=ExtResource("5")]
+position = Vector2(902, 500)
+display_name = "Dummy A"
+
+[node name="DummyB" parent="DamageableTargets" instance=ExtResource("5")]
+position = Vector2(890, 552)
+display_name = "Dummy B"
 
 [node name="Interface" type="CanvasLayer" parent="."]
 
@@ -71,3 +103,49 @@ offset_right = -16.0
 offset_bottom = 58.0
 grow_horizontal = 0
 text = "Back to Menu"
+
+[node name="ResetTargets" type="Button" parent="Interface"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -334.0
+offset_top = 16.0
+offset_right = -184.0
+offset_bottom = 58.0
+grow_horizontal = 0
+text = "Reset Targets"
+
+[node name="HealthDisplay" type="VBoxContainer" parent="Interface"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -75.0
+offset_right = 274.0
+offset_bottom = -16.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="PlayerHealthLabel" type="Label" parent="Interface/HealthDisplay"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.1, 1)
+theme_override_constants/outline_size = 3
+text = "ALIVE  100 / 100 HP"
+
+[node name="PlayerHealthBar" type="ProgressBar" parent="Interface/HealthDisplay"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_health_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_health_fill")
+max_value = 1.0
+step = 0.0
+value = 1.0
+show_percentage = false
+
+[node name="DeathPanel" parent="Interface" instance=ExtResource("7")]

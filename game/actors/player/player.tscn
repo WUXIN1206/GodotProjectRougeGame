@@ -1,8 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/actors/player/player.gd" id="1"]
 [ext_resource type="Script" path="res://game/build/weapons/weapon_controller.gd" id="2"]
 [ext_resource type="Resource" path="res://content/weapons/prototype_sword/basic_attack.tres" id="3"]
+[ext_resource type="Script" path="res://game/actors/components/health_component.gd" id="4"]
+[ext_resource type="Script" path="res://game/actors/components/hurtbox_component.gd" id="5"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_feet"]
 radius = 16.0
@@ -42,3 +44,19 @@ position = Vector2(42, 0)
 script = ExtResource("2")
 attack_definition = ExtResource("3")
 attack_origin = NodePath("../AimPivot")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 4
+collision_mask = 0
+monitoring = false
+script = ExtResource("5")
+kind = 1
+
+[node name="Shape" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_feet")
+
+[node name="HitFlash" type="Timer" parent="."]
+one_shot = true

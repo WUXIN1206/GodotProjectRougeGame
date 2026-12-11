@@ -1,0 +1,102 @@
+extends Node
+
+const DamageContext = preload("res://game/combat/damage/damage_context.gd")
+const DamageResult = preload("res://game/combat/damage/damage_result.gd")
+const HealthComponent = preload("res://game/actors/components/health_component.gd")
+const HurtboxComponent = preload("res://game/actors/components/hurtbox_component.gd")
+
+signal damage_dealt(result: DamageResult)
+signal kill_confirmed(result: DamageResult)
+
+var _last_attack_by_source: Dictionary[int, Dictionary] = {}
+var _observed_entities: Dictionary[int, bool] = {}
+
+
+func resolve(context: DamageContext) -> DamageResult:
+	var result := DamageResult.new()
+	result.context = context
+	if context == null:
+		return _reject(result, &"invalid_context")
+	if not _is_live_node(context.source) or context.source_id != context.source.get_instance_id():
+		return _reject(result, &"invalid_source")
+	if not _is_live_node(context.target):
+		return _reject(result, &"invalid_target")
+	if context.source == context.target:
+		return _reject(result, &"self_damage")
+	var source_health := context.source.get_node_or_null(^"HealthComponent") as HealthComponent
+	if source_health != null and source_health.is_dead:
+		return _reject(result, &"invalid_source")
+	if not is_finite(context.base_damage) or context.base_damage < 0.0:
+		return _reject(result, &"invalid_damage")
+	if not is_finite(context.hit_flash_duration) or context.hit_flash_duration < 0.0:
+		return _reject(result, &"invalid_feedback")
+	if not context.attack_direction.is_finite():
+		return _reject(result, &"invalid_direction")
+	if context.attack_id <= 0:
+		return _reject(result, &"invalid_attack_id")
+	if context.damage_type not in [DamageContext.DamageType.MELEE, DamageContext.DamageType.AREA_TICK]:
+		return _reject(result, &"unsupported_damage_type")
+
+	var hurtbox := _find_hurtbox(context.target, context.damage_type)
+	var health := hurtbox.get_health() if hurtbox != null else null
+	if health == null:
+		return _reject(result, &"target_ineligible")
+	result.health_before = health.current_health
+	result.health_after = health.current_health
+	if health.is_dead:
+		return _reject(result, &"target_dead")
+	if not hurtbox.can_receive_hit():
+		return _reject(result, &"target_ineligible")
+	var target_id := context.target.get_instance_id()
+	var last_attack_by_target: Dictionary = _last_attack_by_source.get(context.source_id, {})
+	if context.attack_id <= int(last_attack_by_target.get(target_id, 0)):
+		return _reject(result, &"duplicate_request")
+	if health.is_processing_change():
+		return _reject(result, &"target_busy")
+
+	# Commit before any listener can resubmit the request. One watermark per live pair also rejects stale IDs.
+	last_attack_by_target[target_id] = context.attack_id
+	_last_attack_by_source[context.source_id] = last_attack_by_target
+	_watch_entity(context.source)
+	_watch_entity(context.target)
+	result.accepted = true
+	result.resolved_damage = context.base_damage
+	if health.apply_damage(result.resolved_damage, result) > 0.0:
+		var killed := result.killed
+		damage_dealt.emit(result)
+		if killed:
+			kill_confirmed.emit(result)
+	return result
+
+
+func _find_hurtbox(target: Node2D, damage_type: DamageContext.DamageType) -> HurtboxComponent:
+	var kind := HurtboxComponent.Kind.TARGET if damage_type == DamageContext.DamageType.MELEE else HurtboxComponent.Kind.PLAYER
+	for child in target.get_children():
+		if child is HurtboxComponent and child.kind == kind and _is_live_node(child):
+			return child
+	return null
+
+
+func _is_live_node(node: Variant) -> bool:
+	# A typed Node parameter rejects a freed Object before this validation can run.
+	return is_instance_valid(node) and node.is_inside_tree() and not node.is_queued_for_deletion()
+
+
+func _reject(result: DamageResult, reason: StringName) -> DamageResult:
+	result.rejection_reason = reason
+	return result
+
+
+func _watch_entity(entity: Node2D) -> void:
+	var entity_id := entity.get_instance_id()
+	if _observed_entities.has(entity_id):
+		return
+	_observed_entities[entity_id] = true
+	entity.tree_exited.connect(_forget_entity.bind(entity_id), CONNECT_ONE_SHOT)
+
+
+func _forget_entity(entity_id: int) -> void:
+	_observed_entities.erase(entity_id)
+	_last_attack_by_source.erase(entity_id)
+	for last_attack_by_target: Dictionary in _last_attack_by_source.values():
+		last_attack_by_target.erase(entity_id)

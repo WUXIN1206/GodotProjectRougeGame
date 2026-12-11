@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://s2lnvngrd4kc"]
 
-[ext_resource type="Script" path="res://scripts/tests/integration_test.gd" id="1"]
+[ext_resource type="Script" uid="uid://t15b1h5x0668" path="res://scripts/tests/integration_test.gd" id="1"]
 
-[node name="IntegrationTest" type="Control"]
+[node name="IntegrationTest" type="Control" unique_id=1863601458]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=782554175]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,29 +19,29 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Content" type="VBoxContainer" parent="CenterContainer"]
+[node name="Content" type="VBoxContainer" parent="CenterContainer" unique_id=1098600759]
 custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="TitleLabel" type="Label" parent="CenterContainer/Content"]
+[node name="TitleLabel" type="Label" parent="CenterContainer/Content" unique_id=1791008719]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Godot + Codex"
 horizontal_alignment = 1
 
-[node name="SubtitleLabel" type="Label" parent="CenterContainer/Content"]
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/Content" unique_id=1930979486]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "Integration Test"
 horizontal_alignment = 1
 
-[node name="TestConnectionButton" type="Button" parent="CenterContainer/Content"]
+[node name="TestConnectionButton" type="Button" parent="CenterContainer/Content" unique_id=589760066]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Test Connection"
 
-[node name="ClickCountLabel" type="Label" parent="CenterContainer/Content"]
+[node name="ClickCountLabel" type="Label" parent="CenterContainer/Content" unique_id=2027271824]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Click count: 0"

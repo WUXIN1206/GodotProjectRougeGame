@@ -2,6 +2,7 @@ extends Node
 
 const MAIN_MENU: PackedScene = preload("res://game/ui/menus/main_menu.tscn")
 const PROTOTYPE_ROOM: PackedScene = preload("res://game/world/rooms/prototype_room.tscn")
+const PrototypeRoom = preload("res://game/world/rooms/prototype_room.gd")
 
 @onready var _screen_host: Control = $ScreenHost
 
@@ -23,9 +24,10 @@ func _show_main_menu() -> void:
 
 
 func _show_prototype_room() -> void:
-	var room := PROTOTYPE_ROOM.instantiate() as Node2D
+	var room := PROTOTYPE_ROOM.instantiate() as PrototypeRoom
 	var back_button := room.get_node("%BackToMenu") as Button
-	back_button.pressed.connect(_show_main_menu, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	room.menu_requested.connect(_show_main_menu, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	room.restart_requested.connect(_show_prototype_room, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 	_replace_screen(room)
 	back_button.grab_focus()
 

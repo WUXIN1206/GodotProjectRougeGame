@@ -74,6 +74,14 @@ func set_attack_input_enabled(enabled: bool) -> void:
 		_clear_attack_input()
 
 
+func cancel_attack() -> void:
+	set_attack_input_enabled(false)
+	_hit_targets.clear()
+	if state != State.READY:
+		_enter_state(State.READY, 0.0)
+	queue_redraw()
+
+
 func get_movement_multiplier() -> float:
 	if state == State.WINDUP or state == State.ACTIVE or state == State.RECOVERY:
 		return attack_definition.movement_multiplier
@@ -108,6 +116,8 @@ func check_active_hits() -> void:
 		return
 	var targets := HitDetector.query_targets(get_world_2d().direct_space_state, _sector_shape, _attack_transform())
 	for target in targets:
+		if state != State.ACTIVE:
+			break
 		if not is_instance_valid(target) or target == _source or target.is_queued_for_deletion():
 			continue
 		var target_id := target.get_instance_id()

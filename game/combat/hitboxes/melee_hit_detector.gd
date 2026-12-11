@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Hurtbox = preload("res://game/actors/components/hurtbox_component.gd")
 const HURTBOX_LAYER_MASK: int = 1 << 1
 const HURTBOX_GROUP: StringName = &"attack_hurtbox"
 const QUERY_BATCH_SIZE: int = 32
@@ -39,6 +40,8 @@ static func query_targets(
 				excluded.append(collider_rid)
 			var area := overlap["collider"] as Area2D
 			if area == null or not area.is_in_group(HURTBOX_GROUP):
+				continue
+			if area is Hurtbox and (area.kind != Hurtbox.Kind.TARGET or not area.can_receive_hit()):
 				continue
 			var target := area.get_parent() as Node2D
 			if target == null or target.is_queued_for_deletion():

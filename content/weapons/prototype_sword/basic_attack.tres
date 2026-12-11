@@ -14,3 +14,6 @@ movement_multiplier = 0.60
 input_buffer_capacity = 1
 input_mode = 1
 aim_lock_policy = 0
+base_damage = 20.0
+damage_type = 0
+hit_flash_duration = 0.10

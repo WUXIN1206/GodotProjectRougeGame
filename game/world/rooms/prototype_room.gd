@@ -1,8 +1,16 @@
 extends Node2D
 
+signal restart_requested
+signal menu_requested
+
 const PlayerController = preload("res://game/actors/player/player.gd")
 const WeaponController = preload("res://game/build/weapons/weapon_controller.gd")
 const TargetDummy = preload("res://tests/combat/target_dummy.gd")
+const DamageableDummy = preload("res://tests/combat/damageable_dummy.gd")
+const DamageZone = preload("res://tests/combat/damage_zone.gd")
+const DamageContext = preload("res://game/combat/damage/damage_context.gd")
+const DamageResult = preload("res://game/combat/damage/damage_result.gd")
+const DamageResolver = preload("res://game/combat/damage/damage_resolver.gd")
 const WALL_THICKNESS: float = 24.0
 const GRID_SPACING: int = 96
 const ATTACK_TRACE_LIMIT: int = 64
@@ -10,6 +18,12 @@ const ATTACK_TRACE_LIMIT: int = 64
 @export var room_size: Vector2i = Vector2i(1920, 1080)
 
 var attack_trace: Array[Dictionary] = []
+var damage_trace: Array[Dictionary] = []
+var damage_dealt: float = 0.0
+var defeated_targets: int = 0
+var player_deaths: int = 0
+var last_damage_received: float = 0.0
+var last_damage_source: String = "—"
 
 @onready var _player: PlayerController = $Player
 @onready var _weapon: WeaponController = $Player/WeaponController
@@ -17,11 +31,28 @@ var attack_trace: Array[Dictionary] = []
 @onready var _walls: StaticBody2D = $Walls
 @onready var _camera: Camera2D = $Player/FollowCamera
 @onready var _debug_readout: Label = %DebugReadout
+@onready var _resolver: DamageResolver = $DamageResolver
+@onready var _reset_button: Button = %ResetTargets
+@onready var _death_panel: Control = $Interface/DeathPanel
+@onready var _restart_button: Button = _death_panel.get_node("%RestartPrototype") as Button
+@onready var _health_label: Label = %PlayerHealthLabel
+@onready var _health_bar: ProgressBar = %PlayerHealthBar
 
 
 func _ready() -> void:
 	_weapon.phase_changed.connect(_on_attack_phase_changed)
 	_weapon.hit_confirmed.connect(_on_hit_confirmed)
+	_resolver.damage_dealt.connect(_on_damage_dealt)
+	_resolver.kill_confirmed.connect(_on_kill_confirmed)
+	_player.health.health_changed.connect(_update_health_hud)
+	_player.health.died.connect(_on_player_died)
+	_update_health_hud(_player.health.current_health, _player.health.max_health)
+	for zone: DamageZone in $DamageZones.get_children():
+		zone.configure(_resolver)
+	_reset_button.pressed.connect(_reset_targets)
+	(%BackToMenu as Button).pressed.connect(menu_requested.emit)
+	_restart_button.pressed.connect(restart_requested.emit)
+	(_death_panel.get_node("%DeathBackToMenu") as Button).pressed.connect(menu_requested.emit)
 	for bounds in _wall_rectangles():
 		var wall_shape := RectangleShape2D.new()
 		wall_shape.size = bounds.size
@@ -40,21 +71,24 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var foot := _player.position
 	var movement := _player.move_direction
-	var speed := _player.get_real_velocity().length()
+	var speed := 0.0 if _player.health.is_dead else _player.get_real_velocity().length()
 	var aim := rad_to_deg(_player.aim_direction.angle())
 	var center := _camera.get_screen_center_position()
 	var view := get_viewport_rect().size
 	_debug_readout.text = (
 		"Position   (%.1f, %.1f)\nMove       (%.2f, %.2f)\nSpeed      %.1f px/s\n"
 		+ "Aim        %.1f°\nCamera     (%.1f, %.1f)\nView       %.0f × %.0f\n\n"
-		+ "%s  #%d  Starts %d\nRemaining %.3f s  Move ×%.2f\nAttack %.1f°  Hits %d\nHeld %s  Buffer %s"
+		+ "%s  #%d  Starts %d\nRemaining %.3f s  Move ×%.2f\nAttack %.1f°  Hits %d\nHeld %s  Buffer %s\n\n"
+		+ "Received %.1f  ·  %s\nDealt %.1f  ·  Defeated %d"
 	) % [
 		foot.x, foot.y, movement.x, movement.y, speed, aim, center.x, center.y, view.x, view.y,
 		_weapon.get_state_name(), _weapon.attack_id, _weapon.attacks_started,
 		_weapon.state_remaining, _weapon.get_movement_multiplier(),
 		rad_to_deg(_weapon.attack_direction.angle()), _weapon.hit_count,
 		"yes" if _weapon.attack_held else "no", "yes" if _weapon.attack_buffered else "no",
+		last_damage_received, last_damage_source, damage_dealt, defeated_targets,
 	]
+	_reset_button.disabled = _weapon.state != WeaponController.State.READY or _player.health.is_dead
 
 
 func _on_attack_phase_changed(id: int, _phase: int) -> void:
@@ -67,10 +101,65 @@ func _on_attack_phase_changed(id: int, _phase: int) -> void:
 	})
 
 
-func _on_hit_confirmed(id: int, _source: Node2D, target: Node2D, direction: Vector2) -> void:
+func _on_hit_confirmed(id: int, source: Node2D, target: Node2D, direction: Vector2) -> void:
 	if target is TargetDummy:
 		target.record_hit(id)
+	else:
+		var config := _weapon.attack_definition
+		var context := DamageContext.new()
+		context.source = source
+		context.source_id = source.get_instance_id()
+		context.target = target
+		context.attack_id = id
+		context.base_damage = config.base_damage
+		context.damage_type = config.damage_type
+		context.attack_direction = direction
+		context.hit_flash_duration = config.hit_flash_duration
+		_resolver.resolve(context)
 	_append_attack_trace({"attack_id": id, "target": str(target.name), "attack_deg": rad_to_deg(direction.angle())})
+
+
+func _on_damage_dealt(result: DamageResult) -> void:
+	var context := result.context
+	if context.target == _player:
+		last_damage_received = result.applied_damage
+		last_damage_source = str(context.source.name)
+	if context.source == _player:
+		damage_dealt += result.applied_damage
+	if damage_trace.size() >= ATTACK_TRACE_LIMIT:
+		damage_trace.pop_front()
+	damage_trace.append({
+		"id": context.attack_id, "source": str(context.source.name), "source_id": context.source_id,
+		"target": str(context.target.name), "type": context.damage_type,
+		"resolved": result.resolved_damage, "applied": result.applied_damage,
+		"after": result.health_after, "killed": result.killed,
+		"physics_frame": Engine.get_physics_frames(),
+	})
+
+
+func _on_kill_confirmed(result: DamageResult) -> void:
+	if result.context.source == _player:
+		defeated_targets += 1
+
+
+func _update_health_hud(current: float, maximum: float) -> void:
+	_health_bar.value = current / maximum
+	_health_label.text = "%s  %d / %d HP" % ["ALIVE" if current > 0.0 else "DEAD", ceili(current), ceili(maximum)]
+
+
+func _on_player_died(_result: DamageResult) -> void:
+	player_deaths += 1
+	for zone: DamageZone in $DamageZones.get_children():
+		zone.stop_damage()
+	_death_panel.show()
+	_restart_button.grab_focus()
+
+
+func _reset_targets() -> void:
+	if _weapon.state != WeaponController.State.READY or _player.health.is_dead:
+		return
+	for target: DamageableDummy in $DamageableTargets.get_children():
+		target.reset_target()
 
 
 func _append_attack_trace(entry: Dictionary) -> void:
