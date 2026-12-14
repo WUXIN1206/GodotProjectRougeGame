@@ -31,6 +31,10 @@ var last_damage_received: float = 0.0
 var last_damage_source: String = "—"
 var enemy_kills: int = 0
 var enemy_trace: Array[Dictionary] = []
+var dash_trace: Array[Dictionary] = []
+var blocked_trace: Array[Dictionary] = []
+var blocked_count: int = 0
+var last_blocked: String = "—"
 
 @onready var _player: PlayerController = $Player
 @onready var _weapon: WeaponController = $Player/WeaponController
@@ -47,9 +51,15 @@ var enemy_trace: Array[Dictionary] = []
 @onready var _enemies: Node2D = $Enemies
 @onready var _enemy_debug: Label = %EnemyDebug
 @onready var _show_enemy_ranges: CheckButton = %ShowEnemyRanges
+@onready var _dash_heading: Label = %DashHeading
+@onready var _charge_bar: ProgressBar = %DashCharge
+@onready var _dash_readout: Label = %DashReadout
 
 
 func _ready() -> void:
+	_player.dash.dash_started.connect(_record_dash.bind("start"))
+	_player.dash.dash_ended.connect(_on_dash_ended)
+	_resolver.damage_blocked.connect(_on_damage_blocked)
 	_weapon.phase_changed.connect(_on_attack_phase_changed)
 	_weapon.hit_confirmed.connect(_on_hit_confirmed)
 	_resolver.damage_dealt.connect(_on_damage_dealt)
@@ -86,7 +96,7 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var foot := _player.position
 	var movement := _player.move_direction
-	var speed := 0.0 if _player.health.is_dead else _player.get_real_velocity().length()
+	var speed := _player.actual_speed
 	var aim := rad_to_deg(_player.aim_direction.angle())
 	var center := _camera.get_screen_center_position()
 	var view := get_viewport_rect().size
@@ -105,6 +115,78 @@ func _process(_delta: float) -> void:
 	]
 	_reset_button.disabled = _weapon.state != WeaponController.State.READY or _player.health.is_dead
 	_update_enemy_debug()
+	_update_dash_debug()
+
+
+func _update_dash_debug() -> void:
+	var dash := _player.dash
+	var config := dash.definition
+	if config == null or not config.is_valid():
+		_dash_heading.text = "DASH  ·  Invalid configuration"
+		_charge_bar.value = 0.0
+		return
+	var immune := dash.immunity_remaining > 0.0
+	var status := "READY" if dash.current_charges > 0 else "RECHARGE"
+	if _player.health.is_dead:
+		status = "DEAD"
+	elif dash.is_dashing:
+		status = "IMMUNE" if immune else "EXPOSED"
+	_dash_heading.text = "SHIFT   /   DASH    %s    %d/%d" % [status, dash.current_charges, config.max_charges]
+	_dash_heading.modulate = Color("8beaff") if immune else Color("f8c372") if dash.is_dashing else Color.WHITE
+	_charge_bar.value = 1.0 if dash.current_charges == config.max_charges else 0.0
+	if dash.recharge_remaining > 0.0:
+		_charge_bar.value = 1.0 - dash.recharge_remaining / config.recharge_duration
+	_dash_readout.text = (
+		"Recharge %.2f s    Action %.3f s\nDir (%.2f, %.2f)    %.0f px/s\n"
+		+ "Travel %.1f    Last %.1f px\nBlocked %s    Immune %.3f s\n"
+		+ "Reject %s    Cancel %s\nResist %d   %s"
+	) % [
+		dash.recharge_remaining, dash.dash_remaining, dash.dash_direction.x, dash.dash_direction.y, dash.dash_speed,
+		dash.distance_moved if dash.is_dashing else 0.0, dash.last_distance,
+		"yes" if dash.movement_blocked else "no", dash.immunity_remaining,
+		"—" if dash.last_rejection.is_empty() else dash.last_rejection,
+		"—" if _player.last_cancel_phase.is_empty() else _player.last_cancel_phase,
+		blocked_count, last_blocked,
+	]
+
+
+func _physics_process(_delta: float) -> void:
+	if _player.dash.is_dashing:
+		_record_dash("step")
+
+
+func _on_dash_ended(cancelled: bool) -> void:
+	_record_dash("cancel" if cancelled else "end")
+
+
+func _record_dash(event: String) -> void:
+	var dash := _player.dash
+	if dash_trace.size() >= ATTACK_TRACE_LIMIT:
+		dash_trace.pop_front()
+	dash_trace.append({
+		"event": event, "id": dash.dash_instance_id, "physics_frame": Engine.get_physics_frames(),
+		"position": _player.position, "direction": dash.dash_direction, "aim": _player.aim_direction,
+		"speed": _player.actual_speed, "distance": dash.distance_moved, "blocked": dash.movement_blocked,
+		"elapsed": dash.dash_elapsed, "immune": dash.immunity_remaining,
+		"charges": dash.current_charges, "recharge": dash.recharge_remaining,
+		"phase": _weapon.get_state_name(), "held": _weapon.attack_held, "cancelled": _player.last_cancel_phase,
+	})
+
+
+func _on_damage_blocked(result: DamageResult) -> void:
+	var context := result.context
+	if context.target != _player:
+		return
+	blocked_count += 1
+	last_blocked = "%s / %s" % [DamageContext.DamageType.keys()[context.damage_type], context.source.name]
+	if blocked_trace.size() >= ATTACK_TRACE_LIMIT:
+		blocked_trace.pop_front()
+	blocked_trace.append({
+		"physics_frame": Engine.get_physics_frames(), "elapsed": _player.dash.dash_elapsed,
+		"id": context.attack_id, "source": str(context.source.name), "source_id": context.source_id,
+		"type": context.damage_type, "before": result.health_before, "after": result.health_after,
+		"applied": result.applied_damage, "overkill": result.overkill_damage, "reason": result.rejection_reason,
+	})
 
 
 func _on_attack_phase_changed(id: int, _phase: int) -> void:

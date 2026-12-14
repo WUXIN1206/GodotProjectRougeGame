@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DashDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/actors/player/abilities/dash_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+distance = 150.0
+duration = 0.15
+invulnerability_start = 0.0
+invulnerability_duration = 0.12
+max_charges = 1
+recharge_duration = 0.80
+can_pass_enemies = false

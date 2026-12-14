@@ -21,6 +21,11 @@ const MIN_ACTIVE_DURATION: float = 0.001
 @export var damage_type: Context.DamageType = Context.DamageType.MELEE
 @export_range(0.0, 1.0, 0.01, "or_greater") var hit_flash_duration: float = 0.10
 
+@export_group("Dash Cancellation")
+@export var can_dash_cancel_windup: bool = false
+@export var can_dash_cancel_active: bool = false
+@export var can_dash_cancel_recovery: bool = false
+
 
 func is_valid() -> bool:
 	return (

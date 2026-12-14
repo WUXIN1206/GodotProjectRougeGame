@@ -1,6 +1,6 @@
 # ProjectRouge 技术设计文档
 
-**技术架构版本为 V0.2。** 本文描述当前实现和后续接入约定。[GDD](GDD.md) 与 [GDD-01](design/GDD-01_COMBAT.md) 记录已确认的玩法和仍待决定的问题。M1-D 在 M1-C 生命值与伤害结算之上接入近战敌人。
+**技术架构版本为 V0.2。** 本文描述当前实现和后续接入约定。[GDD](GDD.md) 与 [GDD-01](design/GDD-01_COMBAT.md) 记录已确认的玩法和仍待决定的问题。M1-E 在现有双向伤害结算上接入冲刺、来源化免疫及攻击衔接。
 
 ## M0 场景切换与输入
 
@@ -10,10 +10,11 @@
 |---|---|
 | `move_up`、`move_down`、`move_left`、`move_right` | W、S、A、D 的物理键位 |
 | `attack_primary` | 鼠标左键 |
+| `dash` | 左或右 Shift |
 | `interact` | E |
 | `pause` | Esc |
 
-正式绑定可在原型验证后调整。玩家读取 WASD 和左键攻击映射，菜单和房间导航使用各自的按钮。
+玩家从 WASD 读取移动输入，攻击继续使用鼠标左键。`dash` 通过 `_unhandled_input()` 接收 Shift 新按下，过滤键盘重复和 UI 消费的事件。菜单和房间导航使用各自的按钮。
 
 ## M1-A 玩家、房间与镜头
 
@@ -57,11 +58,11 @@
 | `HealthComponent` | 导出 `max_health`，只读 `current_health`、`is_dead`。`apply_damage()` 返回实际生命损失，`heal()` 返回恢复量，`reset_health()` 恢复测试状态。伤害来源通过结算器调用生命值应用接口 |
 | `DamageContext` | `source`、`source_id`、`target`、`attack_id`、`base_damage`、`damage_type`、`attack_direction`、`hit_flash_duration`。`attack_id` 对近战是该来源的主动攻击编号，对周期区域或接触伤害是相应通道递增的结算编号 |
 | `DamageResult` | `context`、`accepted`、`rejection_reason`、`resolved_damage`、`applied_damage`、`overkill_damage`、`health_before`、`health_after`、`killed` |
-| 局部事件 | 武器发出 `hit_confirmed`。生命组件依次发出 `health_changed`、`damage_received`，致死时再发 `died`。结算器随后按实际结果发出 `damage_dealt` 和 `kill_confirmed`。当前伤害规则尚无需要发布 `damage_blocked` 的受击保护 |
+| 局部事件 | 武器发出 `hit_confirmed`。实际伤害时，生命组件依次发出 `health_changed`、`damage_received`，致死时再发 `died`。结算器随后按结果发出 `damage_dealt` 和 `kill_confirmed`。合法伤害被动作免疫时，结算器仅发出 `damage_blocked(result)` |
 
 周期区域每次物理更新按实体归并重叠形状。短时离开仍保留同一来源对该目标的下次结算时点。初次接触当次尝试，下一次结算从该次尝试重新加上配置间隔。长帧对每个目标最多结算一次，错过的周期不补跑。玩家死亡即取消输入及攻击，区域停止工作。`Restart Prototype` 通过 `Main` 替换整个房间，重新实例化所有局部状态。
 
-本阶段的伤害公式使用配置中的固定基础伤害。属性、复杂效果、受击保护和奖励接入留待后续。具体公式与原型数值见 [GDD-01](design/GDD-01_COMBAT.md)。
+伤害公式使用配置中的固定基础伤害，主动免疫由统一结算器查询。属性、复杂效果、其他受击保护和奖励接入留待后续。具体公式与原型数值见 [GDD-01](design/GDD-01_COMBAT.md)。
 
 ## M1-D 近战敌人
 
@@ -70,6 +71,16 @@
 - `IDLE` 由距离感知或有效玩家伤害进入 `CHASE`。追踪进入触发距离且冷却结束时进入 `WINDUP`、`ACTIVE`、`RECOVERY`，后摇后返回 `CHASE`，攻击控制器单独进入 `COOLDOWN`。同一次物理步会传递跨阶段的剩余时间，进入 `ACTIVE` 时先查询一次，后续物理步再检查合法重叠。方向在前摇入口锁定，预警与查询由 `MeleeHitDetector` 的同一组扇形顶点生成。命中通过 `DamageResolver` 处理。
 - 接触检测独立使用玩家受击层。启用后每个来源对同一玩家在首次有效重叠时尝试结算，后续以物理时间保持独立间隔。主动攻击和 `CONTACT` 即使有相同编号，也各自有独立去重记录。多个受击形状按玩家身份归并。
 - 敌人死亡立即取消攻击、移动和接触结算，延迟禁用碰撞，表现结束后释放。玩家死亡时房间通知所有存活敌人停止战斗，再由 `Main / ScreenHost` 处理重开或返回。调试清除与替换解除旧实例的伤害能力，直接释放实例，并保持原有击杀统计语义。
+
+## M1-E 冲刺与动作协调
+
+- 玩家节点独占身体位移，`process_physics_priority = -10` 使其在当前伤害来源采样前处理动作。每个物理步先结算上一步已经过的时间并更新免疫边界，再更新瞄准、按优先级处理冲刺及攻击请求。新冲刺同步提供免疫资格。冲刺路径用 `move_and_collide()`，普通路径用 `move_and_slide()`。两条路径在同一步互斥。位移取本步时间与动作剩余时间的较小值，首个碰撞后停止当前冲刺余下的位移。
+- `DashDefinition` 只保存 [原型冲刺配置](../content/abilities/prototype_dash.tres)，校验有限数值、充能上限及动作内的免疫窗口。`DashController` 保存锁定方向、动作时间、充能、恢复、阻挡及实际位移，发出 `dash_started`、`dash_ended(cancelled)`。免疫和充能使用同一物理时钟传递边界余量。冲刺结束启动本次充能恢复，已运行的恢复在下一次冲刺期间继续推进，按顺序逐一补满。
+- `WeaponController.can_start_dash()` 查询阶段资格。只有合法冲刺开始后才调用 `begin_dash()`，清除当前可取消阶段及短按缓存，保留仍合法的既有长按。`end_dash()` 释放攻击暂停。冲刺期间忽略新按下并继续接收释放，非零武器冷却继续计时。`AttackDefinition` 的 `can_dash_cancel_windup`、`can_dash_cancel_active` 和 `can_dash_cancel_recovery` 控制可取消阶段，原型长刀依次为允许、拒绝、允许。
+- 动作输入按死亡、强制停止、合法冲刺、当前攻击、新攻击与移动仲裁。READY 在同一物理步收到攻击与冲刺时优先处理合法冲刺，ACTIVE 的阶段配置可以拒绝冲刺且维持当前攻击。发动冲刺时读取移动方向或最近有效瞄准一次，冲刺期间仍实时更新鼠标瞄准。
+- `DamageImmunityComponent` 用 `set_source()`、`remove_source()`、`remaining_for()`、`is_immune()` 和 `clear()` 管理各来源可免疫的伤害类型与剩余时间。冲刺提供 `dash` 来源，在物理步同步半开窗口，到期仅移除自身来源。免疫不依赖玩家外观或碰撞开关。
+- `DamageResolver` 校验合格后先写入来源、类型、目标的去重记录，再查询免疫并在外部监听器运行前产生结果。免疫时 `accepted = false`、`rejection_reason = invulnerable`，`resolved_damage` 保留基础结算值，实际损失与过量伤害均为 `0.0`，生命值前后一致，`killed = false`。发布一次 `damage_blocked(result)`。接触和区域来源按尝试而非扣血推进各自的周期，因此免疫后不会立即补发。
+- 玩家死亡、禁用操作或房间释放会清理动作与输入。窗口失焦清除待处理请求和持续攻击意图，已开始的冲刺按原计时结束。HUD 读取充能、移速、位移、状态、剩余时间、拒绝原因与免疫日志。角色轮廓和残影跟随真实动作与免疫，普通受击与死亡有各自的颜色状态。
 
 ## 统一属性修正与效果执行
 
@@ -99,5 +110,6 @@
 | 原型长刀 | 用 MCP 帧序列注入鼠标输入并观察房间与木桩，独立固定步测试覆盖非零冷却、短时序和受击区域边界。两类测试分别记录结果 |
 | 生命值与伤害 | 独立 CLI 测试覆盖浮点边界、重复伤害、事件重入、独立区域间隔和攻击阶段内死亡。MCP 使用真实攻击、移动和界面输入核对伤害、木桩重置、玩家死亡及完整房间重开 |
 | 近战敌人 | CLI 分开执行静态载入、固定物理步逻辑测试和 M1-A/B/C 回归。MCP 用实际移动、瞄准、攻击和按钮输入验证感知、预警躲避、伤害、击杀、多敌人、接触与重开 |
+| 冲刺与免疫 | CLI 逻辑夹具验证时间边界、来源去重、多充能和攻击仲裁等精确条件。MCP 使用 Shift、WASD、真实攻击与按钮输入验证实际位移、碰撞、受伤及生命周期 |
 
 测试随功能引入，优先覆盖首次出错会难以定位的结算和状态边界。现有 MCP 联动测试保留为工具链的独立验证场景。

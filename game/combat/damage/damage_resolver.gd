@@ -2,11 +2,13 @@ extends Node
 
 const DamageContext = preload("res://game/combat/damage/damage_context.gd")
 const DamageResult = preload("res://game/combat/damage/damage_result.gd")
+const DamageImmunityComponent = preload("res://game/actors/components/damage_immunity_component.gd")
 const HealthComponent = preload("res://game/actors/components/health_component.gd")
 const HurtboxComponent = preload("res://game/actors/components/hurtbox_component.gd")
 const ENEMY_GROUP: StringName = &"enemies"
 
 signal damage_dealt(result: DamageResult)
+signal damage_blocked(result: DamageResult)
 signal kill_confirmed(result: DamageResult)
 
 var _last_attack_by_source: Dictionary[int, Dictionary] = {}
@@ -68,8 +70,14 @@ func resolve(context: DamageContext) -> DamageResult:
 	_last_attack_by_source[context.source_id] = last_attack_by_type
 	_watch_entity(context.source)
 	_watch_entity(context.target)
-	result.accepted = true
 	result.resolved_damage = context.base_damage
+	var immunity := context.target.get_node_or_null(^"DamageImmunityComponent") as DamageImmunityComponent
+	if immunity != null and immunity.is_immune(context.damage_type):
+		result.rejection_reason = &"invulnerable"
+		damage_blocked.emit(result)
+		return result
+
+	result.accepted = true
 	if health.apply_damage(result.resolved_damage, result) > 0.0:
 		var killed := result.killed
 		damage_dealt.emit(result)

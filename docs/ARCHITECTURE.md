@@ -1,6 +1,6 @@
 # ProjectRouge 项目架构
 
-**技术架构版本为 V0.2。** 当前原型在 M0 至 M1-C 的基础上通过 M1-D 接入基础敌人及双向伤害。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
+**技术架构版本为 V0.2。** M1-E 在既有玩家、敌人和房间局部结算架构中接入冲刺、主动免疫和攻击取消。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
 
 ## 当前结构
 
@@ -10,14 +10,16 @@
 | `game/app/` | `Main` 持有 `ScreenHost` 并切换活动场景 |
 | `game/ui/menus/` | 原型主菜单 |
 | `game/world/rooms/` | 原型房间、物理边界、镜头、局部结算与调试界面，包含敌人测试位置及替换逻辑 |
-| `game/actors/player/` | 玩家场景，负责移动、瞄准、武器控制及死亡后的操作关闭 |
+| `game/actors/player/` | 玩家场景，协调移动、瞄准、武器与冲刺，负责死亡后的操作关闭 |
+| `game/actors/player/abilities/` | `DashDefinition` 静态配置类型与 `DashController` 实例状态 |
 | `game/actors/enemies/` | 敌人配置类型、独立状态机和近战追击敌人场景 |
-| `game/actors/components/` | 可复用的浮点生命值、受击区域关联及接触伤害组件 |
+| `game/actors/components/` | 可复用的浮点生命值、受击区域、接触伤害及按来源管理的伤害免疫 |
 | `game/build/weapons/` | `WeaponController` 管理攻击输入、阶段和单次攻击实例 |
 | `game/combat/attacks/`、`game/combat/hitboxes/` | 攻击配置类型和近战重叠查询 |
 | `game/combat/damage/` | 房间局部结算器、伤害上下文和处理结果 |
 | `game/ui/hud/` | 原型死亡界面及重开、返回入口 |
 | `content/weapons/prototype_sword/` | 原型长刀普通攻击配置 |
+| `content/abilities/` | 原型冲刺 Resource |
 | `content/enemies/prototype_melee_chaser/` | 首个敌人普通版、接触变体及共享主动攻击资源 |
 | `tests/combat/` | 命中计数木桩、可击败木桩、周期伤害区域及玩家和敌人验收夹具 |
 | `addons/godot_mcp_local/` | 本地 Godot MCP 插件 |
@@ -61,6 +63,7 @@
 - `game/app/` 组装并注入依赖，`game/run/` 协调游戏流程。房间与遭遇报告局部状态，金币入账和奖励发放由单局流程分别交给 `economy` 和奖励逻辑。永久成长和解锁由 `meta` 持有，通过明确的结算结果与单局对接。
 - 原型玩家为武器控制器提供攻击来源与瞄准原点。敌人状态机与玩家武器控制器共享扇形计算、攻击配置和房间结算器。玩家、敌人和木桩通过通用受击及生命值接口接入，分别拥有受击表现和死亡时序。伤害区与接触组件使用同一个房间结算器，来源按实例隔离。
 - 房间向每个敌人传入玩家引用及局部数据。普通、群组、接触变体三个按钮替换测试组，清除调试实例不产生掉落或 Encounter 推进。房间重开时不继承敌人或来源冷却。
+- `Player` 是实体位移的唯一执行者。`DashController` 提供时钟、位移意图与局部事件，`WeaponController` 提供阶段资格及暂停接口。`DamageResolver` 通过目标的 `DamageImmunityComponent` 查询来源资格。房间 HUD 消费实际状态和伤害事件，重开释放旧玩家的动作、免疫及输入状态。
 - `content/` 中的 Resource 实例引用配置类型与素材。由 `app` 或流程组装入口选择具体内容，系统代码按配置和稳定 ID 读取所需数据。
 - UI 通过局部信号观察状态，发送升级、购买或领取等意图。调用方校验余额、选项和当前流程，再执行状态变化。
 - 场景依赖通过显式引用或初始化传递，跨节点通知使用局部信号。游戏状态放在有明确生命周期的节点或对象中。新增 Autoload 需要确实跨场景且无法由入口持有，现有 MCP Autoload 继续为工具链服务。

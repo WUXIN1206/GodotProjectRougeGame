@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://game/world/rooms/prototype_room.gd" id="1"]
 [ext_resource type="PackedScene" path="res://game/actors/player/player.tscn" id="2"]
@@ -13,6 +13,9 @@ bg_color = Color(0.071, 0.10, 0.13, 0.95)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_health_fill"]
 bg_color = Color(0.28, 0.72, 0.54, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_charge"]
+bg_color = Color(0.34, 0.78, 0.94, 1)
 
 [node name="PrototypeRoom" type="Node2D"]
 process_priority = 20
@@ -93,6 +96,48 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
+
+[node name="DashPanel" type="PanelContainer" parent="Interface"]
+custom_minimum_size = Vector2(258, 0)
+offset_left = 16.0
+offset_top = 361.0
+mouse_filter = 2
+
+[node name="Padding" type="MarginContainer" parent="Interface/DashPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 9
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 9
+
+[node name="Stats" type="VBoxContainer" parent="Interface/DashPanel/Padding"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DashHeading" type="Label" parent="Interface/DashPanel/Padding/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+
+[node name="DashCharge" type="ProgressBar" parent="Interface/DashPanel/Padding/Stats"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_health_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_charge")
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="DashReadout" type="Label" parent="Interface/DashPanel/Padding/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
 
 [node name="BackToMenu" type="Button" parent="Interface"]
 unique_name_in_owner = true

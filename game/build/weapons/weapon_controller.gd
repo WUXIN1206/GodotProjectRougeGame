@@ -26,6 +26,10 @@ var hit_count: int:
 
 var _start_requested: bool = false
 var _attack_input_enabled: bool = true
+var _new_hold: bool = false
+var _dashing: bool = false
+var _cancelled_this_step: bool = false
+var _resuming_this_step: bool = false
 var _sector_points: PackedVector2Array
 var _sector_shape: ConvexPolygonShape2D
 var _hit_targets: Dictionary[int, bool] = {}
@@ -49,8 +53,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _attack_input_enabled or _sector_shape == null or not event.is_action_pressed(ATTACK_ACTION):
+	if _dashing or not _attack_input_enabled or _sector_shape == null or not event.is_action_pressed(ATTACK_ACTION):
 		return
+	if not attack_held:
+		_new_hold = true
 	attack_held = true
 	match state:
 		State.READY:
@@ -76,10 +82,51 @@ func set_attack_input_enabled(enabled: bool) -> void:
 
 func cancel_attack() -> void:
 	set_attack_input_enabled(false)
+	_dashing = false
+	_cancelled_this_step = false
+	_resuming_this_step = false
 	_hit_targets.clear()
 	if state != State.READY:
 		_enter_state(State.READY, 0.0)
 	queue_redraw()
+
+
+func can_start_dash() -> bool:
+	if _dashing:
+		return false
+	match state:
+		State.WINDUP:
+			return attack_definition.can_dash_cancel_windup
+		State.ACTIVE:
+			return attack_definition.can_dash_cancel_active
+		State.RECOVERY:
+			return attack_definition.can_dash_cancel_recovery
+	return true
+
+
+func begin_dash() -> String:
+	if not can_start_dash():
+		return ""
+	_dashing = true
+	# A press from this same input batch loses to the dash, in either event order.
+	if _new_hold:
+		attack_held = false
+	_start_requested = false
+	attack_buffered = false
+	if state == State.READY or state == State.COOLDOWN:
+		return ""
+	var cancelled_phase := get_state_name()
+	_cancelled_this_step = true
+	_hit_targets.clear()
+	var cooldown := attack_definition.cooldown_duration
+	_enter_state(State.COOLDOWN if cooldown > 0.0 else State.READY, cooldown)
+	queue_redraw()
+	return cancelled_phase
+
+
+func end_dash() -> void:
+	_resuming_this_step = _dashing
+	_dashing = false
 
 
 func get_movement_multiplier() -> float:
@@ -93,9 +140,15 @@ func get_state_name() -> String:
 
 
 func advance(delta: float, aim_direction: Vector2) -> void:
+	_new_hold = false
 	if _sector_shape == null:
 		return
-	var elapsed := delta
+	# Count pre-existing cooldowns, never age a fresh cancellation or backdate a resumed windup.
+	var elapsed := 0.0 if _cancelled_this_step else delta
+	if _resuming_this_step and state == State.COOLDOWN:
+		elapsed = minf(elapsed, state_remaining)
+	_cancelled_this_step = false
+	_resuming_this_step = false
 	if state == State.READY:
 		if not _consume_attack_request():
 			return
@@ -168,6 +221,8 @@ func _enter_state(next_state: State, duration: float) -> void:
 
 
 func _consume_attack_request() -> bool:
+	if _dashing:
+		return false
 	var should_repeat := attack_held and attack_definition.input_mode == AttackConfig.InputMode.CLICK_AND_HOLD
 	var requested := _attack_input_enabled and (_start_requested or attack_buffered or should_repeat)
 	_start_requested = false
@@ -177,6 +232,7 @@ func _consume_attack_request() -> bool:
 
 func _clear_attack_input() -> void:
 	_start_requested = false
+	_new_hold = false
 	attack_held = false
 	attack_buffered = false
 
