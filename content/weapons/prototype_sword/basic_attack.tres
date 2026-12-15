@@ -1,9 +1,11 @@
-[gd_resource type="Resource" script_class="AttackDefinition" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="AttackDefinition" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://game/combat/attacks/attack_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://content/feedback/prototype_sword_feedback.tres" id="2"]
 
 [resource]
 script = ExtResource("1")
+feedback_profile = ExtResource("2")
 attack_range = 96.0
 attack_angle = 100.0
 windup_duration = 0.10

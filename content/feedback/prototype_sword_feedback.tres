@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="CombatFeedbackProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/combat/feedback/combat_feedback_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+hit_stop_enabled = true
+hit_stop_duration = 0.035
+shake_amplitude = 3.0
+shake_duration = 0.1

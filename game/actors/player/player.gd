@@ -6,11 +6,13 @@ const Health = preload("res://game/actors/components/health_component.gd")
 const Damage = preload("res://game/combat/damage/damage_result.gd")
 const DashController = preload("res://game/actors/player/abilities/dash_controller.gd")
 const Immunity = preload("res://game/actors/components/damage_immunity_component.gd")
-const IMMUNE_COLOR := Color("8beaff")
+const Clock = preload("res://game/combat/feedback/combat_time_controller.gd")
+const IMMUNE_COLOR := Color("a1dfd7")
 const DASH_COLOR := Color("f8c372")
 
 @export_range(1.0, 2000.0, 1.0) var move_speed: float = 280.0
 
+var combat_time: Clock
 var move_direction: Vector2 = Vector2.ZERO
 var aim_direction: Vector2 = Vector2.RIGHT
 var actual_speed: float = 0.0
@@ -49,6 +51,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if gameplay_input_enabled and _focused and not health.is_dead and event.is_action_pressed(&"dash", false):
+		if combat_time != null and combat_time.is_hit_stopped:
+			# A rejected press must not become valid when the simulation resumes.
+			if not _weapon.can_start_dash() or dash.current_charges == 0:
+				return
 		_dash_requested = true
 
 
@@ -91,6 +97,8 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if combat_time != null and combat_time.is_hit_stopped:
+		return
 	dash.advance(_previous_step)
 	_previous_step = delta
 	if not gameplay_input_enabled or health.is_dead:
@@ -141,6 +149,8 @@ func _on_dash_ended(_cancelled: bool) -> void:
 
 func _process(_delta: float) -> void:
 	_refresh_aim()
+	if not _hit_flash.is_stopped():
+		_restore_body_color()
 
 
 func _refresh_aim() -> void:
@@ -167,10 +177,9 @@ func _restore_body_color() -> void:
 		_body.color = Color("75868a")
 	elif dash.immunity_remaining > 0.0:
 		_body.color = IMMUNE_COLOR
-	elif not _hit_flash.is_stopped():
-		_body.color = Color("ffd8ad")
 	else:
-		_body.color = DASH_COLOR if dash.is_dashing else _body_color
+		var tint := DASH_COLOR if dash.is_dashing else _body_color
+		_body.color = tint.lerp(Color.WHITE, _hit_flash.time_left / _hit_flash.wait_time)
 
 
 func _draw() -> void:
@@ -179,10 +188,6 @@ func _draw() -> void:
 	var protected := dash.immunity_remaining > 0.0
 	var tint := IMMUNE_COLOR if protected else DASH_COLOR
 	var center := Vector2(0, -12)
-	var tail := -dash.dash_direction * minf(60.0, dash.distance_moved)
-	if not tail.is_zero_approx():
-		var side := dash.dash_direction.orthogonal() * 13.0
-		draw_colored_polygon(PackedVector2Array([center + side, center + tail, center - side]), Color(tint, 0.4))
 	draw_arc(center, 21.0, 0.0, TAU, 40, tint, 3.0 if protected else 1.5, true)
 
 

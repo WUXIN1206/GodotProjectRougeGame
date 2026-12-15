@@ -3,7 +3,6 @@ extends Node2D
 const Health = preload("res://game/actors/components/health_component.gd")
 const Result = preload("res://game/combat/damage/damage_result.gd")
 const BODY_COLOR := Color("b277bc")
-const FLASH_COLOR := Color("ffe8b3")
 const DEAD_COLOR := Color("695d72")
 
 @export var display_name: String = "Dummy"
@@ -46,8 +45,13 @@ func _on_damaged(result: Result) -> void:
 	hit_count += 1
 	last_damage = result
 	if not health.is_dead and result.context != null and result.context.hit_flash_duration > 0.0:
-		_body.color = FLASH_COLOR
+		_body.color = Color.WHITE
 		_flash.start(result.context.hit_flash_duration)
+
+
+func _process(_delta: float) -> void:
+	if not _flash.is_stopped() and not health.is_dead:
+		_body.color = BODY_COLOR.lerp(Color.WHITE, _flash.time_left / _flash.wait_time)
 
 
 func _on_died(_result: Result) -> void:

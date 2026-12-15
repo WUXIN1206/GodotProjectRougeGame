@@ -1,6 +1,6 @@
 # ProjectRouge 技术设计文档
 
-**技术架构版本为 V0.2。** 本文描述当前实现和后续接入约定。[GDD](GDD.md) 与 [GDD-01](design/GDD-01_COMBAT.md) 记录已确认的玩法和仍待决定的问题。M1-E 在现有双向伤害结算上接入冲刺、来源化免疫及攻击衔接。
+**技术架构版本为 V0.2。** 本文描述当前实现和后续接入约定。[GDD](GDD.md) 与 [GDD-01](design/GDD-01_COMBAT.md) 记录已确认的玩法和仍待决定的问题。M1-F 在双向伤害结算、冲刺和主动免疫基础上接入战斗反馈。
 
 ## M0 场景切换与输入
 
@@ -82,6 +82,56 @@
 - `DamageResolver` 校验合格后先写入来源、类型、目标的去重记录，再查询免疫并在外部监听器运行前产生结果。免疫时 `accepted = false`、`rejection_reason = invulnerable`，`resolved_damage` 保留基础结算值，实际损失与过量伤害均为 `0.0`，生命值前后一致，`killed = false`。发布一次 `damage_blocked(result)`。接触和区域来源按尝试而非扣血推进各自的周期，因此免疫后不会立即补发。
 - 玩家死亡、禁用操作或房间释放会清理动作与输入。窗口失焦清除待处理请求和持续攻击意图，已开始的冲刺按原计时结束。HUD 读取充能、移速、位移、状态、剩余时间、拒绝原因与免疫日志。角色轮廓和残影跟随真实动作与免疫，普通受击与死亡有各自的颜色状态。
 
+## M1-F 战斗反馈与表现
+
+### 事件与数据
+
+| 局部入口 | 处理 |
+|---|---|
+| 玩家与敌人攻击的 `phase_changed` 进入 `ACTIVE` | 生成弧形刀光并播放挥击声。沿用 `MeleeHitDetector.build_sector()` 和锁定方向。前摇预览、敌人危险边界和生效判定仍由各攻击控制器维护 |
+| `HealthComponent.damage_received` | 实体的 `HitFlash` 重新计时，将本实例几何体的颜色从白色插值恢复。唯一的时长来源是伤害上下文中的 `hit_flash_duration`，死亡优先 |
+| `DamageResolver.damage_dealt` | 检查 `accepted` 和 `applied_damage > 0`，每个结果用 `ceili(resolved_damage)` 生成独立飘字。玩家近战每个目标都有闪光粒子，首次有效伤害另请求命中声、震动和顿帧。玩家受近战伤害请求受击声及震动，周期伤害只加轻提示声 |
+| `DamageResolver.damage_blocked` | 仅对玩家的 `invulnerable` 结果生成闪避提示和免疫声。普通伤害数字与闪白均不触发 |
+| `DashController.dash_started` | 播放冲刺声并开始采样。每个未冻结物理步在实际移动区间插值，保留跨步采样余量。遇阻或动作结束即停止新增残影 |
+| `HealthComponent.died` | 敌人取消刀光、散出粒子并播放死亡声。玩家清除刀光并播放死亡声，原房间立即停战、显示死亡界面。调试清除不发死亡事件 |
+
+`hit_confirmed` 保留几何命中语义，`kill_confirmed` 保留击杀统计语义。两者不再触发同一份伤害反馈。协调器按 `source_id` 只记玩家最近一次已反馈的 `attack_id`，沿用控制器单调递增的约定。记录跨越整个攻击和冻结窗口，退出房间时清空。延迟绘制取事件时的世界位置、方向、数值或文字。扇形查询不提供接触点，粒子以目标朝向攻击原点的一侧近似定位。
+
+### 时间与输入
+
+1. 命中回调只登记请求，同步结算可完成该步所有目标。时钟取最大请求，限制到 `80 ms`。下一物理步先运行 `CombatTimeController`（优先级 `-100`），再运行玩家（`-10`）和其余来源。冻结中忽略新请求，时钟自身按物理步倒数。正时长取最近整步，至少一步且不超过上限允许的整步数。在 `60 Hz` 下，`35 ms` 请求跳过两步，名义上约 `33.33 ms`，上限四步。现实耗时受渲染与调度影响。
+2. `simulation_step` 和 `simulation_time` 仅随有效步增加。玩家和敌人跳过移动、AI、攻击、冷却、冲刺和免疫推进。接触组件与区域停止累计各自时钟。敌人的物理 `DeathTimer` 响应 `freeze_changed`，将 `process_mode` 在 `PROCESS_MODE_DISABLED` 和 `PROCESS_MODE_INHERIT` 之间切换，确保恢复当步即继续计时。恢复只处理正常一步，不补位移或周期伤害。关闭顿帧后清除待执行请求并在下一物理步解冻。死亡和退出通过 `finish()` 终止协调。
+3. 输入回调保持运行。释放、失焦和禁用清理相应意图，移动取恢复时的当前输入。冻结期间在 `ACTIVE` 被拒绝的 Shift 不延后执行，合法冲刺意图在恢复步重新校验。攻击仍遵守旧长按和后摇单格缓存。已有 UI 消费按下，释放清理继续走 `_input()`。
+4. 刀光按模拟步推进，前摇进度取 `clamp(1 - phase_remaining / windup_duration, 0, 1)`，免疫轮廓直接读冲刺来源的剩余资格。实体死亡淡出读死亡计时器。闪白、独立粒子、飘字、震动、音效和 UI 按各自表现时钟继续。可比较 `attack_trace` 中的 `physics_frame`、`simulation_step` 和时钟的 `last_skipped_steps`、`last_elapsed_ms`。全局时间倍率不变。
+
+### 配置、震动与数量限制
+
+`AttackDefinition.feedback_profile` 引用只读 [长刀配置](../content/feedback/prototype_sword_feedback.tres) 或 [敌人配置](../content/feedback/prototype_enemy_feedback.tres)。数值为原型默认，完整战斗规则和示例见 [GDD-01](design/GDD-01_COMBAT.md)。
+
+| `CombatFeedbackProfile` 字段 | 用途与原型值 |
+|---|---|
+| `slash_color`、`slash_highlight_color`、`slash_expand`、`slash_fade` | 长刀暖金与浅金白，敌人橙红与浅橙。展开 `0.06 s` 包含在 `active_duration` 内，另淡出 `0.08 s` |
+| `impact_color`、`impact_flash_duration`、`impact_particle_count`、`impact_particle_lifetime`、`impact_particle_speed`、`impact_scatter` | 长刀暖白，闪光 `0.05 s`，默认 `8` 粒，`0.15–0.25 s`，`100–180 px/s`，`100°` |
+| `hit_stop_enabled`、`hit_stop_duration`、`shake_amplitude`、`shake_duration` | 玩家命中启用 `0.035 s` 顿帧及 `3 px / 0.10 s` 震动。敌人命中无顿帧，震动 `5 px / 0.15 s` |
+| `slash_texture`、`impact_texture`、`attack_sound`、`impact_sound` | 可选 `Texture2D` 和 `AudioStream`。默认使用程序绘制和临时音效。刀光纹理以图心为原点，朝正 X，裁入实际扇形 |
+
+`CameraShakeController` 合成至多八个方向冲击，叠加少量独立随机扰动并按剩余时间比例的平方衰减。向量长度限制到 `6 px`。把房间限位通过逻辑画布变换投影到视口，按边缘余量裁剪偏移。在 `frame_pre_draw` 通过 `RenderingServer.viewport_set_canvas_transform()` 平移世界画布，单位为参考视口像素，缩放已包含在原变换中。逻辑相机、`Viewport.canvas_transform` 和 UI 不随震动偏移，鼠标逆变换和静止冲刺继续使用原坐标。强度为零或退出时复原。
+
+`CombatEffects` 按实际条目限制刀光和闪光各 `16`，命中和死亡粒子各 `128`，残影 `6`，速度线 `5`，普通飘字 `40`，闪避提示 `5`。满时替换最旧条目，到期移除。预警与免疫资格独立于装饰预算。右下角面板默认 `Effects` 和 `Shake` 均为 `100%`，`SFX` 为 `70%`，`Hit stop`、`Damage numbers`、`Dash trails` 均开启。调节仅对本房间生效。
+
+### 临时音效
+
+在项目根目录用 `godot_console.exe --headless --path . --script res://tools/generate_combat_sfx.gd` 可重建 [九个 WAV](../assets/audio/sfx/prototype/)。[生成脚本](../tools/generate_combat_sfx.gd) 使用项目内原创合成配方，固定种子、双低通滤波噪声、扫频振荡器及淡入淡出包络，无外部样本。源文件为单声道 `44.1 kHz / 16 bit PCM`。
+
+| ID | 事件 | 文件 |
+|---|---|---|
+| SFX01、02 | 玩家挥刀、首次实际命中 | `sword_swing.wav`、`sword_impact.wav` |
+| SFX03、04、05 | 敌人挥击、玩家受近战伤害、接触或区域受伤 | `enemy_swing.wav`、`player_hurt.wav`、`periodic_hurt.wav` |
+| SFX06、07 | 冲刺、成功免疫 | `dash.wav`、`dodge.wav` |
+| SFX08、09 | 敌人死亡、玩家死亡 | `enemy_death.wav`、`player_death.wav` |
+
+运行时复用 `SFX` 总线，缺失时新建并加限幅器。房间独占 `16` 个可复用播放器，按线性增益换算 dB，零音量停播。优先级从高到低为玩家死亡、玩家近战受击、免疫、玩家命中、冲刺与挥击、敌人死亡与轻提示。饱和时高优先级可替换低优先级，其余不排队。挥击音高 `0.95–1.05`、命中音高 `0.90–1.10` 使用独立随机源。免疫声合并窗口和周期声同来源最短间隔均为 `0.10 s`，周期记录最多 `128` 个，到期清除。
+
 ## 统一属性修正与效果执行
 
 - `StatModifier` 是建议的数据约定，包含目标属性、来源、运算和数值。武器、装备型饰品、累积被动和海克斯使用同一个属性计算入口，各来源实例独立登记并通过来源 ID 移除所属修正及效果。M3 先验证基础值与一类修正，百分比、上下限和叠加优先级在规则确认后集中定义。
@@ -111,5 +161,6 @@
 | 生命值与伤害 | 独立 CLI 测试覆盖浮点边界、重复伤害、事件重入、独立区域间隔和攻击阶段内死亡。MCP 使用真实攻击、移动和界面输入核对伤害、木桩重置、玩家死亡及完整房间重开 |
 | 近战敌人 | CLI 分开执行静态载入、固定物理步逻辑测试和 M1-A/B/C 回归。MCP 用实际移动、瞄准、攻击和按钮输入验证感知、预警躲避、伤害、击杀、多敌人、接触与重开 |
 | 冲刺与免疫 | CLI 逻辑夹具验证时间边界、来源去重、多充能和攻击仲裁等精确条件。MCP 使用 Shift、WASD、真实攻击与按钮输入验证实际位移、碰撞、受伤及生命周期 |
+| 战斗反馈 | CLI 分别核对正常模拟和冻结步、表现生命周期、音频和资源上限。MCP 实际输入核对命中、挥空、免疫、死亡与重开。主观手感和听感保留人工检查，实测见 [路线图](ROADMAP.md) |
 
 测试随功能引入，优先覆盖首次出错会难以定位的结算和状态边界。现有 MCP 联动测试保留为工具链的独立验证场景。

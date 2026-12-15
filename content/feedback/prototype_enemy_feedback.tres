@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="CombatFeedbackProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/combat/feedback/combat_feedback_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+slash_color = Color(0.862745, 0.411765, 0.294118, 1)
+slash_highlight_color = Color(1, 0.858824, 0.760784, 1)
+shake_amplitude = 5.0
+shake_duration = 0.15

@@ -245,8 +245,8 @@ func _draw() -> void:
 	if state != State.WINDUP and state != State.ACTIVE:
 		return
 	draw_set_transform_matrix(global_transform.affine_inverse() * _attack_transform())
-	var fill := Color(1.0, 0.57, 0.25, 0.24) if state == State.WINDUP else Color(1.0, 0.72, 0.38, 0.72)
+	var fill := Color("e8bd69", 0.14 if state == State.WINDUP else 0.25)
 	draw_colored_polygon(_sector_points, fill)
 	var outline := _sector_points.duplicate()
 	outline.append(_sector_points[0])
-	draw_polyline(outline, Color(1.0, 0.79, 0.49, 0.95), 2.0, true)
+	draw_polyline(outline, Color("e8bd69", 0.80), 1.5, true)

@@ -1,5 +1,7 @@
 extends Area2D
 
+const Clock = preload("res://game/combat/feedback/combat_time_controller.gd")
+
 const Hurtbox = preload("res://game/actors/components/hurtbox_component.gd")
 const Context = preload("res://game/combat/damage/damage_context.gd")
 const Resolver = preload("res://game/combat/damage/damage_resolver.gd")
@@ -10,6 +12,7 @@ const Resolver = preload("res://game/combat/damage/damage_resolver.gd")
 @export var hit_flash_duration: float = 0.10
 @export var zone_color: Color = Color("c87455")
 
+var combat_time: Clock
 var _resolver: Resolver
 var _clock: float = 0.0
 var _tick_id: int = 0
@@ -39,6 +42,8 @@ func stop_damage() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if combat_time != null and combat_time.is_hit_stopped:
+		return
 	_clock += delta
 	for id: int in _next_tick.keys():
 		var entry := _next_tick[id]

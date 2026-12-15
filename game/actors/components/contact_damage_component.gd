@@ -1,11 +1,14 @@
 extends Area2D
 
+const Clock = preload("res://game/combat/feedback/combat_time_controller.gd")
+
 const DamageContext = preload("res://game/combat/damage/damage_context.gd")
 const DamageResolver = preload("res://game/combat/damage/damage_resolver.gd")
 const HealthComponent = preload("res://game/actors/components/health_component.gd")
 const Hurtbox = preload("res://game/actors/components/hurtbox_component.gd")
 const TIME_EPSILON: float = 0.000001
 
+var combat_time: Clock
 var _enabled: bool = false
 var _source: Node2D
 var _target: Node2D
@@ -87,6 +90,8 @@ func _start_detection() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if combat_time != null and combat_time.is_hit_stopped:
+		return
 	if not _can_damage():
 		stop_damage()
 		return

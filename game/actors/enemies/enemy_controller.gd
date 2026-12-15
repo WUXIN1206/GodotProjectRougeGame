@@ -11,8 +11,8 @@ const ContactDamage = preload("res://game/actors/components/contact_damage_compo
 const DamageResult = preload("res://game/combat/damage/damage_result.gd")
 const DamageResolver = preload("res://game/combat/damage/damage_resolver.gd")
 const ENEMY_GROUP: StringName = &"enemies"
-const HIT_COLOR := Color("ffe2b7")
-const DEAD_COLOR := Color("69545a")
+const Clock = preload("res://game/combat/feedback/combat_time_controller.gd")
+const DEAD_COLOR := Color("a2a3a5")
 
 @export var definition: Definition
 @export var show_debug_ranges: bool = false:
@@ -20,6 +20,15 @@ const DEAD_COLOR := Color("69545a")
 		show_debug_ranges = value
 		queue_redraw()
 
+var combat_time: Clock:
+	set(value):
+		if combat_time != null and combat_time.freeze_changed.is_connected(_freeze_death):
+			combat_time.freeze_changed.disconnect(_freeze_death)
+		combat_time = value
+		if combat_time != null:
+			combat_time.freeze_changed.connect(_freeze_death)
+		if is_node_ready():
+			_bind_clock()
 var state: State = State.IDLE
 var aggro: bool = false
 var target_distance: float = -1.0
@@ -76,7 +85,18 @@ func _ready() -> void:
 	_attack.phase_changed.connect(_on_attack_phase_changed)
 	_flash.timeout.connect(_restore_body_color)
 	_death_timer.timeout.connect(queue_free)
+	_bind_clock()
 	_start_combat()
+
+
+func _bind_clock() -> void:
+	_contact.combat_time = combat_time
+	_freeze_death(combat_time != null and combat_time.is_hit_stopped)
+
+
+func _freeze_death(frozen: bool) -> void:
+	# Changing Timer.paused re-registers its callback one tick late on resume.
+	_death_timer.process_mode = Node.PROCESS_MODE_DISABLED if frozen else Node.PROCESS_MODE_INHERIT
 
 
 func configure(target: Node2D, resolver: DamageResolver) -> void:
@@ -131,6 +151,8 @@ func get_state_name() -> String:
 
 
 func _physics_process(delta: float) -> void:
+	if combat_time != null and combat_time.is_hit_stopped:
+		return
 	if not _has_live_target() or not is_instance_valid(_resolver):
 		stop_combat()
 		return
@@ -218,8 +240,17 @@ func _on_damage_received(result: DamageResult) -> void:
 	if _combat_enabled and not aggro and result.context != null and result.context.source == _target:
 		_activate_aggro()
 	if result.context != null and result.context.hit_flash_duration > 0.0:
-		_body_visual.color = HIT_COLOR
+		_body_visual.color = Color.WHITE
 		_flash.start(result.context.hit_flash_duration)
+
+
+func _process(_delta: float) -> void:
+	if health.is_dead:
+		var left := _death_timer.time_left / _death_timer.wait_time
+		$Visuals.modulate.a = left
+		$Visuals.scale = Vector2.ONE * lerpf(0.85, 1.0, left)
+	elif not _flash.is_stopped():
+		_body_visual.color = _body_color.lerp(Color.WHITE, _flash.time_left / _flash.wait_time)
 
 
 func _restore_body_color() -> void:

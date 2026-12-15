@@ -5,6 +5,7 @@ enum InputMode { CLICK, CLICK_AND_HOLD }
 enum AimLockPolicy { ON_ACTIVE, ON_WINDUP }
 
 const Context = preload("res://game/combat/damage/damage_context.gd")
+const FeedbackProfile = preload("res://game/combat/feedback/combat_feedback_profile.gd")
 const MIN_ACTIVE_DURATION: float = 0.001
 
 @export_range(1.0, 1024.0, 1.0, "or_greater") var attack_range: float = 96.0
@@ -19,6 +20,7 @@ const MIN_ACTIVE_DURATION: float = 0.001
 @export var aim_lock_policy: AimLockPolicy = AimLockPolicy.ON_ACTIVE
 @export_range(0.0, 100.0, 0.1, "or_greater") var base_damage: float = 20.0
 @export var damage_type: Context.DamageType = Context.DamageType.MELEE
+@export var feedback_profile: FeedbackProfile
 @export_range(0.0, 1.0, 0.01, "or_greater") var hit_flash_duration: float = 0.10
 
 @export_group("Dash Cancellation")

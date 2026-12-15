@@ -4,6 +4,8 @@ signal restart_requested
 signal menu_requested
 
 const PlayerController = preload("res://game/actors/player/player.gd")
+const Clock = preload("res://game/combat/feedback/combat_time_controller.gd")
+const Feedback = preload("res://game/combat/feedback/combat_feedback_controller.gd")
 const WeaponController = preload("res://game/build/weapons/weapon_controller.gd")
 const TargetDummy = preload("res://tests/combat/target_dummy.gd")
 const DamageableDummy = preload("res://tests/combat/damageable_dummy.gd")
@@ -37,6 +39,8 @@ var blocked_count: int = 0
 var last_blocked: String = "—"
 
 @onready var _player: PlayerController = $Player
+@onready var combat_time: Clock = $CombatTimeController
+@onready var feedback: Feedback = $CombatFeedbackController
 @onready var _weapon: WeaponController = $Player/WeaponController
 @onready var _spawn: Marker2D = $PlayerSpawn
 @onready var _walls: StaticBody2D = $Walls
@@ -57,6 +61,9 @@ var last_blocked: String = "—"
 
 
 func _ready() -> void:
+	_player.combat_time = combat_time
+	feedback.bind_room(_player, _resolver, combat_time, _camera)
+	$Interface/FeedbackSettings.bind_feedback(feedback)
 	_player.dash.dash_started.connect(_record_dash.bind("start"))
 	_player.dash.dash_ended.connect(_on_dash_ended)
 	_resolver.damage_blocked.connect(_on_damage_blocked)
@@ -68,6 +75,7 @@ func _ready() -> void:
 	_player.health.died.connect(_on_player_died)
 	_update_health_hud(_player.health.current_health, _player.health.max_health)
 	for zone: DamageZone in $DamageZones.get_children():
+		zone.combat_time = combat_time
 		zone.configure(_resolver)
 	_reset_button.pressed.connect(_reset_targets)
 	(%BackToMenu as Button).pressed.connect(menu_requested.emit)
@@ -151,7 +159,7 @@ func _update_dash_debug() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _player.dash.is_dashing:
+	if not combat_time.is_hit_stopped and _player.dash.is_dashing:
 		_record_dash("step")
 
 
@@ -248,6 +256,7 @@ func _update_health_hud(current: float, maximum: float) -> void:
 
 
 func _on_player_died(_result: DamageResult) -> void:
+	combat_time.finish()
 	player_deaths += 1
 	for zone: DamageZone in $DamageZones.get_children():
 		zone.stop_damage()
@@ -290,9 +299,11 @@ func _replace_enemies(anchors: Array[Vector2], definition: EnemyDefinition) -> v
 		var enemy := MELEE_CHASER.instantiate() as Enemy
 		enemy.name = "MeleeChaser%d" % (index + 1)
 		enemy.definition = definition
+		enemy.combat_time = combat_time
 		enemy.position = point
 		enemy.show_debug_ranges = _show_enemy_ranges.button_pressed
 		_enemies.add_child(enemy)
+		feedback.bind_enemy(enemy)
 		enemy.configure(_player, _resolver)
 		enemy.state_changed.connect(_record_enemy_state.bind(enemy))
 		_record_enemy_state(enemy.state, enemy)
@@ -359,6 +370,7 @@ func _append_attack_trace(entry: Dictionary) -> void:
 	if attack_trace.size() >= ATTACK_TRACE_LIMIT:
 		attack_trace.pop_front()
 	entry["physics_frame"] = Engine.get_physics_frames()
+	entry["simulation_step"] = combat_time.simulation_step
 	entry["time_usec"] = Time.get_ticks_usec()
 	attack_trace.append(entry)
 

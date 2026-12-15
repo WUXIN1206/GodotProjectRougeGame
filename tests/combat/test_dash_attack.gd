@@ -247,6 +247,9 @@ func _setup(config: Attack = SWORD) -> void:
 	_dash = _player.get_node("DashController") as Dash
 	_weapon.attack_definition = config
 	_view.add_child(_room)
+	# Keep the original fixed-step M1-E baseline. test_feedback_time covers hit stop.
+	_room.combat_time.enabled = false
+	_room.feedback.audio.volume_linear = 0.0
 	await _ticks(3)
 	_move_pointer(Vector2(427, 313))
 

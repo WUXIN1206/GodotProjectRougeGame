@@ -13,6 +13,11 @@ const TIME_EPSILON: float = 0.000001
 
 var phase: Phase = Phase.READY
 var phase_remaining: float = 0.0
+var windup_progress: float:
+	get:
+		if phase != Phase.WINDUP or _config.windup_duration <= 0.0:
+			return 0.0
+		return clampf(1.0 - phase_remaining / _config.windup_duration, 0.0, 1.0)
 var attack_direction: Vector2 = Vector2.RIGHT
 var attack_id: int = 0
 var _config: AttackConfig
@@ -25,6 +30,7 @@ var _hit_player: bool = false
 
 
 func configure(config: AttackConfig) -> void:
+	z_index = 3
 	_config = config
 	_points = HitDetector.build_sector(config.attack_range, config.attack_angle)
 	_outline = _points.duplicate()
@@ -67,6 +73,8 @@ func advance(delta: float, target: Node2D, resolver: Resolver) -> void:
 				_enter_phase(Phase.READY, 0.0)
 	if phase != Phase.READY:
 		phase_remaining -= elapsed
+	if phase == Phase.WINDUP:
+		queue_redraw()
 	if not sampled_active_entry:
 		_check_active_hit(target, resolver)
 
@@ -114,6 +122,13 @@ func _draw() -> void:
 	if phase != Phase.WINDUP and phase != Phase.ACTIVE:
 		return
 	draw_set_transform_matrix(global_transform.affine_inverse() * _attack_transform())
-	var fill := Color(0.97, 0.24, 0.21, 0.23) if phase == Phase.WINDUP else Color(1.0, 0.42, 0.24, 0.68)
-	draw_colored_polygon(_points, fill)
-	draw_polyline(_outline, Color(1.0, 0.43, 0.32, 0.9), 2.0, true)
+	var danger := Color("dc694b")
+	var charging := phase == Phase.WINDUP
+	draw_colored_polygon(_points, Color(danger, 0.13 if charging else 0.36))
+	if charging and windup_progress > 0.001:
+		var filled := _points.duplicate()
+		for i in filled.size():
+			filled[i] *= windup_progress
+		draw_colored_polygon(filled, Color(danger, 0.33))
+		draw_polyline(filled.slice(1), Color("ffab77"), 1.5, true)
+	draw_polyline(_outline, Color("ff805c") if charging else Color("ffdfaf"), 2.5, true)

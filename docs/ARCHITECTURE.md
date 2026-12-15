@@ -1,6 +1,6 @@
 # ProjectRouge 项目架构
 
-**技术架构版本为 V0.2。** M1-E 在既有玩家、敌人和房间局部结算架构中接入冲刺、主动免疫和攻击取消。其余目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
+**技术架构版本为 V0.2。** M1-F 在房间内分离战斗模拟与视听反馈。其余目标目录、模块和依赖为建议方案。战斗规则见 [GDD](GDD.md) 和 [GDD-01](design/GDD-01_COMBAT.md)，数据约定及验证方式见 [TDD](TDD.md)。
 
 ## 当前结构
 
@@ -17,10 +17,15 @@
 | `game/build/weapons/` | `WeaponController` 管理攻击输入、阶段和单次攻击实例 |
 | `game/combat/attacks/`、`game/combat/hitboxes/` | 攻击配置类型和近战重叠查询 |
 | `game/combat/damage/` | 房间局部结算器、伤害上下文和处理结果 |
+| `game/combat/feedback/` | 表现配置类型、房间局部反馈协调与顿帧时钟 |
+| `game/presentation/` | `vfx/` 程序化绘制与飘字、`camera/` 世界画面震动、`audio/` 战斗音效播放 |
+| `game/ui/combat/` | 原型房间表现调节控件 |
 | `game/ui/hud/` | 原型死亡界面及重开、返回入口 |
 | `content/weapons/prototype_sword/` | 原型长刀普通攻击配置 |
 | `content/abilities/` | 原型冲刺 Resource |
 | `content/enemies/prototype_melee_chaser/` | 首个敌人普通版、接触变体及共享主动攻击资源 |
+| `content/feedback/` | 长刀与敌人攻击引用的独立表现配置 |
+| `assets/audio/sfx/prototype/`、`tools/generate_combat_sfx.gd` | 九个临时 WAV 文件、导入元数据与可复现生成工具 |
 | `tests/combat/` | 命中计数木桩、可击败木桩、周期伤害区域及玩家和敌人验收夹具 |
 | `addons/godot_mcp_local/` | 本地 Godot MCP 插件 |
 | `scenes/tests/integration_test.tscn` | 联动测试画面与按钮 |
@@ -28,6 +33,33 @@
 | `docs/` | 项目设计与开发文档 |
 
 现有联动场景和脚本保留原位，可独立用于工具链验证。`ScreenHost` 容纳一个活动场景，菜单使用 `Control`，原型房间使用 `Node2D`。原型房间实例拥有敌人测试组、玩家、镜头、攻击控制器、木桩、伤害区、结算器和 `CanvasLayer`。玩家死亡后房间终止敌人及伤害区活动，重开时 `Main` 创建全新房间，释放原实例。持续单局场景与正式房间容器在 M2 引入。
+
+## M1-F 房间内的表现与时间
+
+```text
+PrototypeRoom
+├── CombatTimeController
+├── DamageResolver
+├── DamageZones
+├── Player
+│   └── FollowCamera
+├── Enemies
+├── CombatFeedbackController
+│   ├── CombatEffects
+│   ├── CombatAudioPlayer
+│   └── CameraShakeController
+└── Interface (CanvasLayer)
+    ├── FeedbackSettings
+    └── DeathPanel
+```
+
+上图仅列与反馈相关的节点。房间给玩家、区域和生成的敌人注入同一个时钟，敌人把时钟传给接触组件。房间通过 `bind_room()` 和 `bind_enemy()` 连接攻击、冲刺、结算和死亡信号。反馈协调器只读事件和配置，向时钟提出顿帧请求。结算器、生命组件和攻击检测器各自保留原有职责。
+
+特效由独立的 `Node2D` 绘制，不复制实体。刀光用弱引用跟踪有效原点，粒子、文字、残影各自保存位置与所需视觉数据。预警、闪白、无敌轮廓和死亡淡出由持有真实状态的实体显示。节点释放后，独立位置上的飘字和粒子能按自己的时钟结束。
+
+房间退出时解除冻结、回退世界画面偏移、断开绘制回调、停止音效并清除去重记录。表现节点及局部信号随房间释放。重开重新读取默认配置，复用静态资源和 `SFX` 总线。无新增 Autoload。
+
+**后续扩展建议。** 先用现有纹理和音频字段替换占位素材。若需要逐帧角色动画或独立特效场景，可在表现层把同一组事件映射到 `SpriteFrames` 或 `PackedScene`，继续由战斗模拟决定有效判定、位置与时间。
 
 ## 目标目录与职责
 
